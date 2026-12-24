@@ -178,8 +178,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const clean=(x,n=10)=>String(x==null?'':x).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁤﻿]/g,'').trim().slice(0,n);
 const PAL=[['#e63946','#f6c945'],['#f6c945','#e63946'],['#3a86ff','#ffffff'],['#8e44ad','#f6c945'],['#f4f1ea','#e63946'],['#ff7aa2','#ffffff'],['#2ec4b6','#e63946'],['#ff9f1c','#2b59c3'],['#c9ced6','#1d6f4f'],['#6a4c93','#ff7aa2'],['#e76f51','#ffffff'],['#2a9d8f','#f6c945']];
 
-function fresh(p){return{phase:'setup',n:p?.n||9,names:p?.names||[],wraps:[],chips:p?.chips||10,mode:p?.mode||'sealed',tie:p?.tie||'random',pay:p?.pay||'winner'}}
-function freshHost(p){return{net:true,phase:'lobby',code:p?.code||String(1000+Math.floor(Math.random()*9000)),gid:rnd(6),chips:p?.chips||10,tie:p?.tie||'random',pay:p?.pay||'winner',mode:'sealed',wraps:[],play:p?p.play:true,myName:p?.myName||'',att:0}}
+function fresh(p){return{phase:'setup',n:p?.n||9,names:p?.names||[],wraps:[],froms:p?.froms||[],chips:p?.chips||10,mode:p?.mode||'sealed',tie:p?.tie||'random'}}
+function freshHost(p){return{net:true,phase:'lobby',code:p?.code||String(1000+Math.floor(Math.random()*9000)),gid:rnd(6),chips:p?.chips||10,tie:p?.tie||'random',mode:'sealed',wraps:[],froms:[],play:p?p.play:true,myName:p?.myName||'',att:0}}
 
 let role=LS.get(K_ROLE);
 let L=LS.get(K_LOCAL);if(!L||!L.phase)L=fresh();
@@ -262,7 +262,7 @@ function hostTick(){
 function pub(){
  const p={ph:S.phase,gid:S.gid,chips:S.chips,tie:S.tie,round:S.round||0,
   pl:(S.players||[]).map(x=>[x.pid,x.name,x.chips,x.gift]),
-  gf:(S.gifts||[]).map(g=>[g.label,g.winner,g.paid,g.opened?1:0,g.content||'']),
+  gf:(S.gifts||[]).map(g=>[g.label,g.winner,g.paid,g.opened?1:0,g.content||'',(S.phase==='unwrap'||S.phase==='done')?(g.from||''):'']),
   bd:S.bidders||[],bk:S.bidKey||'',rb:S.rebid?1:0};
  if(S.phase==='lobby')p.lob=(S.play?[clean(S.myName)||'主持人']:[]).concat(joined.map(j=>j.name));
  if(S.phase==='nbid')p.dn=Object.keys(collect()).map(Number);
@@ -282,7 +282,7 @@ function toD(p){
   const arr=x=>Array.isArray(x)?x:[];
   return{phase:String(p.ph),gid:String(p.gid||''),chips:num(p.chips,10),tie:String(p.tie||''),round:num(p.round),
    players:arr(p.pl).map(a=>({pid:String(a[0]),name:clean(a[1])||'?',chips:num(a[2]),gift:num(a[3],-1)})),
-   gifts:arr(p.gf).map(a=>({label:clean(a[0],14),winner:num(a[1],-1),paid:num(a[2]),opened:!!a[3],content:clean(a[4],30)})),
+   gifts:arr(p.gf).map(a=>({label:clean(a[0],14),winner:num(a[1],-1),paid:num(a[2]),opened:!!a[3],content:clean(a[4],30),from:clean(a[5],10)})),
    bidders:arr(p.bd).map(Number),bk:String(p.bk||''),rebid:!!p.rb,lob:arr(p.lob).map(x=>clean(x)),dn:arr(p.dn).map(Number),
    reveal:arr(p.rv).map(a=>[num(a[0]),num(a[1])]),top:arr(p.top).map(Number),max:num(p.max),drawn:p.dr==null?-1:num(p.dr,-1),lastP:num(p.lp,-1)};
  }catch(e){return null}
@@ -311,7 +311,7 @@ const tipsHtml=c=>`<details><summary>怎麼標比較划算</summary><ul>
 <li>每個人最後都會拿到一份，剩下的籌碼沒用，籌碼只決定你挑到哪份。</li>
 <li>前幾份讓別人搶。一開始大家都有 ${c} 個，要喊到 ${c} 才搶得到，還容易平手。</li>
 <li>每有人標到一份就少一個對手，越後面越容易用全部籌碼拿下想要的。</li>
-<li>看到真的很想要的就直接全押。</li>
+<li>出價不論贏輸都會扣，所以不要每份都出。</li><li>看到真的很想要的就直接全押。</li>
 <li>對包裝沒偏好就乾脆都不標，最後一份免費拿，期望值一樣。</li></ul></details>`;
 function tipFor(pl){
  const left=D.bidders.length,rest=D.gifts.length-D.round-1;
@@ -325,7 +325,7 @@ const isHost=()=>role!=='player';
 const V={
 home(){
  return `<section class="hero">${Array.from({length:7},(_,i)=>box(i,false,false)).join('')}</section>
-<p class="lead">每人 10 個籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。</p>
+<p class="lead">每人 10 個籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。出價不論贏輸都會從籌碼扣掉。</p>
 <button type="button" class="opt" data-a="gohost"><b>開房間（我當主持人）</b><span>大家用自己的手機偷偷出價，開標時同時看到</span></button>
 <div class="opt"><b>加入房間</b><span>輸入主持人手機上的 4 位數房號</span>
 <div class="row"><input class="field" id="jc" inputmode="numeric" maxlength="4" placeholder="房號" value="${esc(PL.code||'')}" autocomplete="off"><input class="field" id="jn" maxlength="10" placeholder="你的名字" value="${esc(PL.name||'')}" autocomplete="off"></div>
@@ -335,19 +335,19 @@ ${tipsHtml(10)}`},
 
 setup(){
  const n=S.n;
- return `<p class="lead">每人 ${S.chips} 個籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。</p>
+ return `<p class="lead">每人 ${S.chips} 個籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。出價不論贏輸都會從籌碼扣掉。</p>
 ${tipsHtml(S.chips)}
 <div class="card"><h2>人數（也是禮物數）</h2>${stepper('n',n,2,20)}
 <h2>每人籌碼</h2>${stepper('chips',S.chips,1,50)}
 <h2>玩家名字</h2><div class="names">${Array.from({length:n},(_,i)=>`<label><span>${i+1}</span><input type="text" data-k="names" data-i="${i}" value="${esc(S.names[i]||'')}" placeholder="玩家 ${i+1}" maxlength="10" autocomplete="off"></label>`).join('')}</div>
-<h2>禮物包裝（選填，方便大家認）</h2>${wrapInputs(n)}</div>
+<h2>禮物包裝（選填，方便大家認）</h2>${wrapInputs(n)}<h2>送禮人（必填，開標時不顯示，拆開後才看得到）</h2>${giverInputs(n,S.names)}</div>
 <div class="card"><h2>出價方式</h2>${radio('mode',[['sealed','暗標：手機輪流傳，每人偷偷輸入'],['open','公開喊價：主持人記下誰得標、出多少']])}
-${S.mode==='sealed'?`<h2>出價一樣高怎麼辦</h2>${tieRadio()}<h2>沒標到的人</h2>${payRadio()}`:''}</div>
-<button type="button" class="big" data-a="start">開始競標</button>
+${S.mode==='sealed'?`<h2>出價一樣高怎麼辦</h2>${tieRadio()}<p class="mut">每次出價都會扣，贏了扣贏的價錢，沒標到也要扣自己出的價。</p>`:'<p class="mut">公開喊價只扣得標的人出的價。</p>'}</div>
+<button type="button" class="big" data-a="start" ${giversOk(n,S.names)?'':'disabled'}>${giversOk(n,S.names)?'開始競標':'每份禮物都要填送禮人'}</button>
 <button type="button" class="ghost" data-a="home">← 回選單</button>`},
 
 lobby(){
- const n=(S.play?1:0)+joined.length;
+ const ln=lobbyNames(),n=ln.length;
  return `<div class="codebox"><span>房號</span><b>${esc(S.code)}</b></div>
 <p class="mut c">大家打開同一個網址 → 「加入房間」→ 輸入這組房號</p>
 <div class="card"><h2>已加入 ${joined.length} 人</h2>${joined.length?`<div class="roster">${joined.map(j=>`<div class="pl${j.on?'':' off'}"><b>${esc(j.name)}</b>${j.on?'':'<span>離線</span>'}<button type="button" class="x" data-a="kick" data-p="${esc(j.pid)}" aria-label="移除 ${esc(j.name)}">×</button></div>`).join('')}</div>`:'<p class="mut">還沒有人，等大家輸入房號…</p>'}
@@ -355,9 +355,9 @@ lobby(){
 ${S.play?`<div class="names"><label><span>我</span><input type="text" data-k="myName" value="${esc(S.myName||'')}" placeholder="你的名字" maxlength="10" autocomplete="off"></label></div>`:''}</div>
 <div class="card"><h2>每人籌碼</h2>${stepper('chips',S.chips,1,50)}
 <h2>出價一樣高怎麼辦</h2>${tieRadio()}
-<h2>沒標到的人</h2>${payRadio()}
-${n?`<h2>禮物包裝（選填，方便大家認）</h2>${wrapInputs(n)}`:''}</div>
-<button type="button" class="big" data-a="hstart" ${n<2?'disabled':''}>${n<2?'至少要 2 個人才能開始':`開始競標（${n} 人、${n} 份禮物）`}</button>
+<p class="mut">每次出價都會扣，沒標到也要扣自己出的價。</p>
+${n?`<h2>禮物包裝（選填，方便大家認）</h2>${wrapInputs(n)}<h2>送禮人（必填，開標時不顯示，拆開後才看得到）</h2>${giverInputs(n,ln)}`:''}</div>
+<button type="button" class="big" data-a="hstart" ${n<2||!giversOk(n,ln)?'disabled':''}>${n<2?'至少要 2 個人才能開始':giversOk(n,ln)?`開始競標（${n} 人、${n} 份禮物）`:'每份禮物都要填送禮人'}</button>
 <button type="button" class="ghost" data-a="home">← 回選單</button>`},
 
 pass(){
@@ -411,19 +411,27 @@ unwrap(){
  const all=D.gifts.every(g=>g.opened),pl=role==='player';
  const lead=pl?'點你自己的禮物拆開，順便記下裡面是什麼。':S.net?'每個人可以在自己手機拆自己的，也可以在這裡幫忙拆。':'點禮物，由得主拆開，順便記下裡面是什麼。';
  return `<p class="lead">${lead}</p><div class="grid">${D.gifts.map((g,i)=>{const mine=P(g.winner).pid===PID&&pl;const tap=!pl||mine;
-  return `<${tap?'button type="button" data-a="sheet" data-i="'+i+'"':'div'} class="gc${g.opened?' opened':''}${mine?' mine':''}">${box(i,g.opened)}<b>${esc(P(g.winner).name)}${mine?'（你）':''}</b><small>${esc(g.label)} · ${g.paid} 籌碼</small>${g.opened?`<span class="in">${g.content?esc(g.content):'已拆開'}</span>`:''}</${tap?'button':'div'}>`}).join('')}</div>
+  return `<${tap?'button type="button" data-a="sheet" data-i="'+i+'"':'div'} class="gc${g.opened?' opened':''}${mine?' mine':''}">${box(i,g.opened)}<b>${esc(P(g.winner).name)}${mine?'（你）':''}</b><small>${g.from?'送禮 '+esc(g.from)+' · ':''}${esc(g.label)} · ${g.paid} 籌碼</small>${g.opened?`<span class="in">${g.content?esc(g.content):'已拆開'}</span>`:''}</${tap?'button':'div'}>`}).join('')}</div>
 ${all&&!pl?`<button type="button" class="big gold" data-a="done">看結果</button>`:`<p class="mut c" style="margin-top:14px">已拆 ${D.gifts.filter(g=>g.opened).length} / ${D.gifts.length}</p>`}`},
 
 done(){
  const gs=D.gifts.map((g,i)=>({...g,i})).sort((a,b)=>b.paid-a.paid);
  const total=D.gifts.reduce((s,g)=>s+g.paid,0),free=D.gifts.filter(g=>g.paid===0).length;
  return `<div class="stats"><div><b>${total}</b><span>總共花掉籌碼</span></div><div><b>${gs[0]?gs[0].paid:0}</b><span>最貴一份</span></div><div><b>${free}</b><span>份免費拿</span></div></div>
-<div class="res">${gs.map(g=>`<div class="rr">${box(g.i,true)}<div><b>${esc(P(g.winner).name)}</b><span>${esc(g.label)}${g.content?' → '+esc(g.content):''}</span></div><em>${g.paid}</em></div>`).join('')}</div>
+<div class="res">${gs.map(g=>`<div class="rr">${box(g.i,true)}<div><b>${esc(P(g.winner).name)}</b><span>${g.from?'送禮 '+esc(g.from)+' · ':''}${esc(g.label)}${g.content?' → '+esc(g.content):''}</span></div><em>${g.paid}</em></div>`).join('')}</div>
 <button type="button" class="big" data-a="copy" id="copy">複製結果</button>`+(isHost()?`<button type="button" class="ghost" data-a="again">同一群人再玩一局</button>`:'')}
 };
 const wrapInputs=n=>`<div class="names">${Array.from({length:n},(_,i)=>`<label><span>${i+1}</span><input type="text" data-k="wraps" data-i="${i}" value="${esc(S.wraps[i]||'')}" placeholder="例：${['紅色大盒','金色小袋','藍色長盒','紫色圓筒','白色方盒','粉紅袋子','綠色扁盒','橘色盒子','銀色袋子'][i%9]}" maxlength="14" autocomplete="off"></label>`).join('')}</div>`;
 const tieRadio=()=>radio('tie',[['random','手機隨機抽籤'],['rps','平手的人猜拳，主持人點贏家'],['rebid','平手的人再暗標一次']]);
-const payRadio=()=>radio('pay',[['winner','籌碼退回，留到下一份'],['all','出了就扣，不能一直留著']]);
+const lobbyNames=()=>(S.play?[clean(S.myName)||'主持人']:[]).concat(joined.map(j=>j.name));
+const giverOf=(i,defs)=>clean(S.froms?.[i]??defs[i]??'',10);
+const giversOk=(n,defs)=>Array.from({length:n},(_,i)=>giverOf(i,defs)).every(Boolean);
+const giverInputs=(n,defs)=>`<div class="names">${Array.from({length:n},(_,i)=>`<label><span>${i+1}</span><input type="text" data-k="froms" data-i="${i}" value="${esc(S.froms?.[i]??defs[i]??'')}" placeholder="送禮人" maxlength="10" autocomplete="off"></label>`).join('')}</div>`;
+function syncGo(){
+ const b=document.querySelector('[data-a=start],[data-a=hstart]');if(!b)return;
+ if(b.dataset.a==='start'){const ok=giversOk(S.n,S.names);b.disabled=!ok;b.textContent=ok?'開始競標':'每份禮物都要填送禮人'}
+ else{const ln=lobbyNames(),n=ln.length,ok=n>=2&&giversOk(n,ln);b.disabled=!ok;b.textContent=n<2?'至少要 2 個人才能開始':ok?`開始競標（${n} 人、${n} 份禮物）`:'每份禮物都要填送禮人'}
+}
 
 function pView(){
  if(netState==='fail')return `<div class="stage">${box(0,false,false)}<p class="lead">連不上房間</p><p class="mut">檢查網路後再試一次。</p></div><button type="button" class="big" data-a="retry">重新連線</button><button type="button" class="ghost" data-a="home">← 回選單</button>`;
@@ -454,7 +462,7 @@ function begin(){
 }
 function resolve(){
  const ids=S.bidders,b=S.bids;
- if(S.pay==='all')ids.forEach(i=>S.players[i].chips-=b[i]);
+ ids.forEach(i=>S.players[i].chips-=b[i]);
  S.max=Math.max(...ids.map(i=>b[i]));
  S.top=ids.filter(i=>b[i]===S.max);
  S.reveal=ids.map(i=>[i,b[i]]).sort((x,y)=>y[1]-x[1]);
@@ -487,18 +495,18 @@ const A={
  start(){act(()=>{
   const n=S.n;
   S.players=Array.from({length:n},(_,i)=>({name:clean(S.names[i])||'玩家 '+(i+1),chips:S.chips,gift:-1}));
-  S.gifts=Array.from({length:n},(_,i)=>({label:clean(S.wraps[i],14)||'禮物 '+(i+1),winner:-1,paid:0,content:'',opened:false}));
-  if(S.mode==='open')S.pay='winner';
+  S.gifts=Array.from({length:n},(_,i)=>({label:clean(S.wraps[i],14)||'禮物 '+(i+1),from:giverOf(i,S.names),winner:-1,paid:0,content:'',opened:false}));
+  
   S.round=0;begin();scrollTo(0,0);
  })},
  hstart(){
   const list=(S.play?[{pid:PID,name:clean(S.myName)||'主持人'}]:[]).concat(joined.map(j=>({pid:j.pid,name:j.name})));
-  if(list.length<2)return;
+  if(list.length<2||!giversOk(list.length,list.map(x=>x.name)))return;
   if(ref){ref.child('bids').remove().catch(()=>{});ref.child('ops').remove().catch(()=>{})}
   bidsRaw={};opsRaw={};
   act(()=>{
    S.players=list.map(x=>({pid:x.pid,name:x.name,chips:S.chips,gift:-1}));
-   S.gifts=list.map((_,i)=>({label:clean(S.wraps[i],14)||'禮物 '+(i+1),winner:-1,paid:0,content:'',opened:false}));
+   S.gifts=list.map((x,i)=>({label:clean(S.wraps[i],14)||'禮物 '+(i+1),from:giverOf(i,list.map(y=>y.name)),winner:-1,paid:0,content:'',opened:false}));
    S.round=0;begin();
   });scrollTo(0,0);
  },
@@ -525,7 +533,7 @@ const A={
  award(d){
   const p=+d.p,v=+d.v;if(!(p>=0))return;
   sel=-1;tmp=0;
-  act(()=>{const g=S.gifts[S.round];g.winner=p;g.paid=v;S.players[p].gift=S.round;if(S.pay!=='all')S.players[p].chips-=v;S.round++;begin()});
+  act(()=>{const g=S.gifts[S.round];g.winner=p;g.paid=v;S.players[p].gift=S.round;if(S.mode==='open')S.players[p].chips-=v;S.round++;begin()});
   scrollTo(0,0);
  },
  rebid(){act(()=>{S.bidders=S.top.slice();S.bids={};S.rebid=true;S.drawn=-1;if(S.net){S.att=(S.att||0)+1;S.bidKey=key();S.myBid=null;S.phase='nbid'}else{S.bidIdx=0;S.phase='pass'}})},
@@ -535,7 +543,7 @@ const A={
  done(){act(()=>{S.phase='done'});scrollTo(0,0)},
  again(){act(()=>{S=S.net?freshHost(S):fresh(S)});scrollTo(0,0)},
  copy(){
-  const txt='2026 浪流連聖誕交換禮物 結果\n'+D.gifts.map(g=>`${P(g.winner).name}：${g.label}${g.content?'（'+g.content+'）':''}，${g.paid} 籌碼`).join('\n');
+  const txt='2026 浪流連聖誕交換禮物 結果\n'+D.gifts.map(g=>`${P(g.winner).name}：${g.from?'送禮 '+g.from+'，':''}${g.label}${g.content?'（'+g.content+'）':''}，${g.paid} 籌碼`).join('\n');
   const b=$('#copy');
   const ok=()=>{b.textContent='已複製'},bad=()=>{b.textContent='這裡不能複製，請截圖'};
   try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(e){bad()}
@@ -605,7 +613,9 @@ document.addEventListener('click',e=>{
 app.addEventListener('input',e=>{
  const t=e.target,k=t.dataset.k;if(!k||!role||role==='player')return;
  if(t.dataset.i!=null){if(!Array.isArray(S[k]))S[k]=[];S[k][+t.dataset.i]=t.value}else S[k]=t.value;
- save();if(role==='host')publish();
+ if(k==='names'&&t.dataset.i!=null){const gi=app.querySelector('[data-k=froms][data-i="'+t.dataset.i+'"]');if(gi&&!(S.froms&&S.froms[+t.dataset.i]!=null))gi.value=t.value}
+ if(k==='myName'){const gi=app.querySelector('[data-k=froms][data-i="0"]');if(gi&&!(S.froms&&S.froms[0]!=null))gi.value=t.value}
+ save();if(role==='host')publish();syncGo();
 });
 app.addEventListener('change',e=>{
  const t=e.target;if(!role||role==='player')return;
