@@ -155,6 +155,12 @@ button.pl.sel{border-color:var(--gold);background:rgba(246,201,69,.18)}
 .gsub img{width:96px;height:96px;object-fit:cover;border-radius:12px;border:2px solid var(--gold)}
 .rr.wait{opacity:.75}
 .rr .x{width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.08);font-size:15px;line-height:1}
+.tcard{display:block;width:96px;margin:6px auto 0}
+.tface{background:var(--card);border:2px solid var(--gold);border-radius:18px;padding:14px;text-align:center;margin:10px 0}
+.tface b{display:block;font-size:20px;color:var(--gold)}
+.tface span{display:block;color:var(--mut);font-size:14px;margin-top:4px}
+.tface em{display:block;font-style:normal;margin-top:8px}
+.tied button.sel{outline:3px solid var(--ink);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -206,7 +212,7 @@ if(!['local','host','player'].includes(role))role=L.phase!=='setup'?'local':null
 if(role==='host'&&!H)role=null;
 if(role==='player'&&!PL.code)role=null;
 let S=role==='host'?H:L, D=S;
-let PH={},GP={},GD={w:'',p:''},GEDIT=false,JG={w:'',p:''};
+let PH={},GP={},GD={w:'',p:''},GEDIT=false,JG={w:'',p:''},tsel=[],tsent='',tselKey='',tchRaw={};
 let hist=[],tmp=0,sel=-1,sheet=-1,askReset=false,drawing=false,editing=false,lastKey='',pending=false,msg='';
 
 const save=()=>{if(role==='host'){H=S;LS.set(K_HOST,S)}else if(role==='local'){L=S;LS.set(K_LOCAL,S)}};
@@ -223,7 +229,7 @@ function fbInit(){
  try{if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG);fdb=firebase.database()}catch(e){fdb=null}
  return fdb;
 }
-function disconnect(){offs.forEach(f=>{try{f()}catch(e){}});offs=[];ref=null;netState='off';hostPub=null;joined=[];bidsRaw={};opsRaw={};lastPub='';PH={};GP={}}
+function disconnect(){offs.forEach(f=>{try{f()}catch(e){}});offs=[];ref=null;netState='off';hostPub=null;joined=[];bidsRaw={};opsRaw={};lastPub='';PH={};GP={};tchRaw={}}
 function listen(r,fn){const cb=s=>fn(s.val());r.on('value',cb,()=>{netState='fail';render()});offs.push(()=>r.off('value',cb))}
 function listenKids(r,fn){
  const on=s=>fn(s.key,s.val()),off=s=>fn(s.key,null),err=()=>{netState='fail';render()};
@@ -251,6 +257,7 @@ function connect(){
   listen(ref.child('players'),v=>{joined=Object.entries(v||{}).filter(([pid,x])=>x&&x.name&&pid!==PID).map(([pid,x])=>({pid,name:clean(x.name)||'玩家',on:!!x.on,t:+x.t||0})).sort((a,b)=>a.t-b.t);onNet()});
   listen(ref.child('bids'),v=>{bidsRaw=v&&typeof v==='object'?v:{};onNet()});
   listen(ref.child('ops'),v=>{opsRaw=v&&typeof v==='object'?v:{};onNet()});
+  listen(ref.child('tch'),v=>{tchRaw=v&&typeof v==='object'?v:{};onNet()});
  }else{
   listen(ref.child('state'),v=>{let p=null;try{p=typeof v==='string'?JSON.parse(v):null}catch(e){}hostPub=p?toD(p):null;render(true)});
  }
@@ -291,16 +298,25 @@ function hostTick(){
   const got=collect();
   if(S.bidders.every(i=>got[i]!=null)){hist.push(JSON.stringify(S));S.bids=got;resolve();save()}
  }
+ if(S.phase==='tbid'){
+  const got2=collect();
+  if(S.bidders.every(i=>got2[i]!=null)){hist.push(JSON.stringify(S));S.bids=got2;tresolve();save()}
+ }
+ if(S.phase==='treveal'&&S.trap&&!S.trap.ap&&S.trap.nd){
+  const hp=S.players[S.trap.h],sub=hp&&tchRaw[hp.pid];
+  if(sub&&sub.k===rkey()&&Array.isArray(sub.t)){tapply(sub.t.map(Number));save()}
+ }
 }
 function pub(){
  const p={ph:S.phase,gid:S.gid,chips:S.chips,tie:S.tie,round:S.round||0,
   pl:(S.players||[]).map(x=>[x.pid,x.name,x.chips,x.gift]),
-  gf:(S.gifts||[]).map(g=>[g.label,g.winner,g.paid,g.opened?1:0,g.content||'',(S.phase==='unwrap'||S.phase==='done')?(g.from||''):'']),
+  gf:(S.gifts||[]).map(g=>[g.label,g.winner,g.paid,g.opened?1:0,g.content||'',(S.phase==='unwrap'||S.phase==='done')?(g.from||''):'',g.locked?1:0]),
   bd:S.bidders||[],bk:S.bidKey||'',rb:S.rebid?1:0};
  if(S.phase==='lobby')p.lob=lobbyList().map(x=>[x.name,x.ready?1:0]);
- if(S.phase==='nbid')p.dn=Object.keys(collect()).map(Number);
+ if(S.phase==='nbid'||S.phase==='tbid')p.dn=Object.keys(collect()).map(Number);
  if(S.phase==='reveal'){p.rv=S.reveal;p.top=S.top;p.max=S.max;p.dr=S.drawn}
  if(S.phase==='last')p.lp=S.lastP;
+ if(S.trap&&(S.phase==='tbid'||S.phase==='treveal')){const T=S.trap;p.tr={n:T.cards.length,i:T.idx,last:T.last?{w:T.last.w,max:T.last.max,tie:T.last.tie?1:0}:null};if(S.phase==='treveal'){p.tr.r=T.ridx;p.tr.c=T.cur;p.tr.h=T.h;p.tr.nd=T.nd?1:0;p.tr.tg=T.tg;p.tr.two=T.two?1:0;p.tr.ap=T.ap?1:0;p.tr.res=T.res;p.tr.hist=T.hist}}
  return p;
 }
 function publish(){
@@ -315,9 +331,9 @@ function toD(p){
   const arr=x=>Array.isArray(x)?x:[];
   return{phase:String(p.ph),gid:String(p.gid||''),chips:num(p.chips,10),tie:String(p.tie||''),round:num(p.round),
    players:arr(p.pl).map(a=>({pid:String(a[0]),name:clean(a[1])||'?',chips:num(a[2]),gift:num(a[3],-1)})),
-   gifts:arr(p.gf).map(a=>({label:clean(a[0],40),winner:num(a[1],-1),paid:num(a[2]),opened:!!a[3],content:clean(a[4],30),from:clean(a[5],10)})),
+   gifts:arr(p.gf).map(a=>({label:clean(a[0],40),winner:num(a[1],-1),paid:num(a[2]),opened:!!a[3],content:clean(a[4],30),from:clean(a[5],10),locked:!!a[6]})),
    bidders:arr(p.bd).map(Number),bk:String(p.bk||''),rebid:!!p.rb,lob:arr(p.lob).map(a=>({name:clean(Array.isArray(a)?a[0]:a)||'?',ok:!!(Array.isArray(a)&&a[1])})),dn:arr(p.dn).map(Number),
-   reveal:arr(p.rv).map(a=>[num(a[0]),num(a[1])]),top:arr(p.top).map(Number),max:num(p.max),drawn:p.dr==null?-1:num(p.dr,-1),lastP:num(p.lp,-1)};
+   reveal:arr(p.rv).map(a=>[num(a[0]),num(a[1])]),top:arr(p.top).map(Number),max:num(p.max),drawn:p.dr==null?-1:num(p.dr,-1),lastP:num(p.lp,-1),tr:(p.tr&&typeof p.tr==='object')?p.tr:null};
  }catch(e){return null}
 }
 
@@ -441,7 +457,7 @@ open(){
 <button type="button" class="big" data-a="award" data-p="${sel}" data-v="${tmp}" ${sel<0?'disabled':''}>${sel<0?'先點得標的人':`成交：${esc(P(sel).name)} 出 ${tmp}`}</button><h2>剩下籌碼</h2>`+roster()},
 
 last(){
- return shelf()+giftHead(' · 最後一份',true)+`<p class="win">最後一份自動給<br><strong>${esc(P(D.lastP).name)}</strong><br>不用花籌碼</p>`+(isHost()?`<button type="button" class="big gold" data-a="tounwrap">全部標完，開始拆！</button>`:`<p class="mut c">等主持人宣布開始拆</p>`)},
+ return shelf()+giftHead(' · 最後一份',true)+`<p class="win">最後一份自動給<br><strong>${esc(P(D.lastP).name)}</strong><br>不用花籌碼</p>`+(isHost()?`<button type="button" class="big gold" data-a="totrap">全部標完，進入陷阱卡</button>`:`<p class="mut c">等主持人進入陷阱卡</p>`)},
 
 unwrap(){
  const all=D.gifts.every(g=>g.opened),pl=role==='player';
@@ -450,6 +466,8 @@ unwrap(){
   return `<${tap?'button type="button" data-a="sheet" data-i="'+i+'"':'div'} class="gc${g.opened?' opened':''}${mine?' mine':''}">${photoAt(i)?`<img class="gthumb" src="${esc(photoAt(i))}" alt="">`:box(i,g.opened)}<b>${esc(P(g.winner).name)}${mine?'（你）':''}</b><small>${g.from?'送禮 '+esc(g.from)+' · ':''}${esc(g.label)} · ${g.paid} 籌碼</small>${g.opened?`<span class="in">${g.content?esc(g.content):'已拆開'}</span>`:''}</${tap?'button':'div'}>`}).join('')}</div>
 ${all&&!pl?`<button type="button" class="big gold" data-a="done">看結果</button>`:`<p class="mut c" style="margin-top:14px">已拆 ${D.gifts.filter(g=>g.opened).length} / ${D.gifts.length}</p>`}`},
 
+tbid(){return tbidView(true)},
+treveal(){return trevealView(true)},
 done(){
  const gs=D.gifts.map((g,i)=>({...g,i})).sort((a,b)=>b.paid-a.paid);
  const total=D.gifts.reduce((s,g)=>s+g.paid,0),free=D.gifts.filter(g=>g.paid===0).length;
@@ -480,6 +498,99 @@ function syncGo(){
  const ok=giversOk(S.n,S.names);b.disabled=!ok;b.textContent=ok?'開始競標':'每份禮物都要填包裝、拍照、送禮人';
 }
 
+// ===== 陷阱卡（第二輪） =====
+const shuf=a=>{const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
+const TRAP_INFO={1:['自己喝一杯','持有人自己喝一杯'],2:['旁邊兩個人喝一杯','持有人左右兩邊的人各喝一杯'],3:['指定人喝一杯','持有人指定一人喝一杯'],4:['選擇兩人交換禮物','持有人選兩人，互換他們的禮物'],5:['自己的禮物可以選擇一個人交換','持有人的禮物可以和選定的一人互換']};
+function tkey(){return S.gid+'-t'+S.trap.idx}
+function rkey(){return S.gid+'-r'+S.trap.ridx}
+function gOpen(i){const p=S.players[i];const g=p&&S.gifts[p.gift];return !!g&&!g.locked}
+function unlockedOf(ex){return S.players.map((p,i)=>i).filter(i=>i!==ex&&gOpen(i))}
+function allOthers(h){return S.players.map((p,i)=>i).filter(i=>i!==h)}
+function swapOK(a,b){return a!==b&&gOpen(a)&&gOpen(b)}
+function doSwap(a,b){const ga=S.players[a].gift,gb=S.players[b].gift;S.players[a].gift=gb;S.players[b].gift=ga;S.gifts[gb].winner=a;S.gifts[ga].winner=b;S.gifts[ga].locked=true;S.gifts[gb].locked=true}
+function tresolve(){
+ const T=S.trap,ids=S.bidders,b=S.bids;
+ ids.forEach(i=>{S.players[i].chips-=b[i]});
+ const max=Math.max(...ids.map(i=>b[i]));
+ const top=ids.filter(i=>b[i]===max);
+ const w=top[Math.floor(Math.random()*top.length)];
+ T.owner[T.idx]=w;
+ T.last={w,max,tie:top.length>1};
+ T.idx++;
+ if(T.idx<T.cards.length){S.bidKey=tkey();S.bids={};S.myBid=null;S.bidders=S.players.map((p,i)=>i);return}
+ const perm=shuf(T.cards.map((_,i)=>i));
+ const p5=T.cards.indexOf(5),p4=T.cards.indexOf(4);
+ const i5=perm.indexOf(p5),i4=perm.indexOf(p4);
+ if(i4<i5){perm.splice(i5,1);perm.splice(i4,0,p5)}
+ T.rorder=perm;T.ridx=0;T.hist=[];
+ S.phase='treveal';
+ revealCur();
+}
+function revealCur(){
+ const T=S.trap,pos=T.rorder[T.ridx];
+ T.cur=T.cards[pos];T.h=T.owner[pos];T.ap=false;T.res='';T.nd=false;T.tg=[];T.two=false;
+ const c=T.cur;
+ if(c===3){T.nd=true;T.tg=allOthers(T.h)}
+ else if(c===4){T.two=true;const u=unlockedOf(T.h);if(u.length<2){T.res='沒有兩位可以交換的人，這張卡沒有效果';T.ap=true}else{T.nd=true;T.tg=u}}
+ else if(c===5){if(!gOpen(T.h)){T.res=S.players[T.h].name+' 的禮物已經換過，這張卡沒有效果';T.ap=true}else{const u=unlockedOf(T.h);if(!u.length){T.res='沒有可以交換的人，這張卡沒有效果';T.ap=true}else{T.nd=true;T.tg=u}}}
+ else tapply([]);
+}
+function tapply(t){
+ const T=S.trap,c=T.cur,h=T.h,P=S.players,n=P.length;let res='';
+ if(c===1)res=P[h].name+' 自己喝一杯';
+ else if(c===2){const L=(h-1+n)%n,R=(h+1)%n;res=L===R?P[L].name+' 喝一杯':P[L].name+' 和 '+P[R].name+' 各喝一杯'}
+ else if(c===3){const x=t.find(v=>v!==h&&P[v]);res=x!=null?P[x].name+' 喝一杯':'沒有指定人，這張卡沒有效果'}
+ else if(c===4){const a=t[0],b=t[1];if(a!=null&&b!=null&&a!==h&&b!==h&&swapOK(a,b)){doSwap(a,b);res=P[a].name+' 和 '+P[b].name+' 交換禮物'}else res='這兩位的禮物有人已經換過，這張卡沒有效果'}
+ else if(c===5){const x=t[0];if(x!=null&&x!==h&&swapOK(h,x)){doSwap(h,x);res=P[h].name+' 和 '+P[x].name+' 交換禮物'}else res='禮物已經換過，這張卡沒有效果'}
+ T.res=res;T.ap=true;T.nd=false;
+}
+function chipRoster(list){return `<div class="roster">${list.map(p=>`<div class="pl"><b>${esc(p.name)}</b><span>${p.chips} 籌碼</span></div>`).join('')}</div>`}
+function cardBack(){return `<svg viewBox="0 0 100 140" class="tcard" aria-hidden="true"><rect x="4" y="4" width="92" height="132" rx="10" fill="#7a1f2b" stroke="#f6c945" stroke-width="4"/><rect x="14" y="14" width="72" height="112" rx="6" fill="none" stroke="#f6c945" stroke-width="1.5" stroke-dasharray="4 3"/><text x="50" y="90" text-anchor="middle" font-size="46" font-weight="900" fill="#f6c945" font-family="Noto Sans TC,sans-serif">?</text></svg>`}
+function trapLast(last,list){return last?`<p class="mut c">上一張：<b>${esc(list[last.w]?list[last.w].name:'?')}</b> 以 ${last.max} 籌碼得標${last.tie?'（平手，隨機抽出）':''}</p>`:''}
+function tbidView(isHost){
+ const PLS=isHost?S.players:D.players;
+ const TI=isHost?S.trap.idx:(D.tr?D.tr.i:0),TN=isHost?S.trap.cards.length:(D.tr?D.tr.n:5),TL=isHost?S.trap.last:(D.tr?D.tr.last:null);
+ const me=PLS.findIndex(p=>p.pid===PID);
+ const bidders=isHost?S.bidders:(D.bidders||[]);
+ const cnt=isHost?Object.keys(collect()).length:(D.dn||[]).length;
+ const miss=bidders.length-cnt;
+ let h=`<div class="stage">${cardBack()}<h2>陷阱卡 ${TI+1} / ${TN}</h2><p class="mut">內容保密，開牌前誰也不知道</p></div>`+trapLast(TL,PLS)+chipRoster(PLS)+`<div class="card"><h2>出價狀況 ${cnt} / ${bidders.length}</h2><p class="mut">大家都出完會自動開標。</p>${isHost&&miss?`<button type="button" class="ghost" data-a="force">不等了，沒出價的當 0 開標</button>`:''}</div>`;
+ if(bidders.includes(me)){
+  const key=isHost?S.bidKey:D.bk;
+  const mine=isHost?S.myBid:PL.bid;
+  if(mine&&mine.k===key&&!editing)h+=`<p class="win">你出了 <strong>${mine.v}</strong> 個</p><button type="button" class="ghost" data-a="edit">改出價</button>`;
+  else h+=`<h2>你的出價</h2>`+bidPanel(PLS[me].chips,isHost?'hbid':'pbid');
+ }
+ return h;
+}
+function trevealView(isHost){
+ const TV=isHost?{c:S.trap.cur,h:S.trap.h,nd:!!S.trap.nd,tg:S.trap.tg||[],two:!!S.trap.two,ap:!!S.trap.ap,res:S.trap.res||'',hist:S.trap.hist||[],r:S.trap.ridx,n:S.trap.rorder.length}:{c:D.tr.c,h:D.tr.h,nd:!!D.tr.nd,tg:D.tr.tg||[],two:!!D.tr.two,ap:!!D.tr.ap,res:D.tr.res||'',hist:D.tr.hist||[],r:D.tr.r,n:D.tr.n};
+ const PLS=isHost?S.players:D.players;
+ const me=PLS.findIndex(p=>p.pid===PID);
+ const nameOf=i=>PLS[i]?PLS[i].name:'?';
+ const info=TRAP_INFO[TV.c]||['?',''];
+ const kk=(isHost?S.gid:D.gid)+'-r'+TV.r;
+ if(tselKey!==kk){tsel=[];tselKey=kk}
+ const holderIsMe=!isHost&&TV.h===me;
+ const hostIsHolder=isHost&&TV.h===me;
+ let h=`<p class="mut c">陷阱卡 ${TV.r+1} / ${TV.n}</p><div class="tface"><b>${esc(info[0])}</b><span>${esc(info[1])}</span><em>持有人：${esc(nameOf(TV.h))}</em></div>`;
+ if(TV.ap)h+=`<p class="win">${esc(TV.res)}</p>`;
+ else if(TV.nd){
+  const need=TV.two?2:1;
+  if(isHost||holderIsMe){
+   if(!isHost&&tsent===kk)h+=`<p class="mut c">已送出，等主持人確認…</p>`;
+   else{
+    const label=(hostIsHolder||holderIsMe)?'確定':'替 '+nameOf(TV.h)+' 確定';
+    h+=`<h2>${TV.two?'選兩個人交換禮物':'選一個人'}</h2><div class="tied">${TV.tg.map(i=>`<button type="button" class="${tsel.includes(i)?'sel':''}" data-a="tpick" data-p="${i}">${esc(nameOf(i))}</button>`).join('')}</div><button type="button" class="big" data-a="${isHost?'tconfirm':'tsend'}" ${tsel.length===need?'':'disabled'}>${isHost?esc(label):'送出選擇'}</button>`;
+   }
+  }else h+=`<p class="mut c">等 ${esc(nameOf(TV.h))} 選擇…</p>`;
+ }
+ if(TV.hist.length)h+=`<div class="card"><h2>已開的牌</h2>${TV.hist.map(x=>`<p class="mut">${esc((TRAP_INFO[x[0]]||['?'])[0])}（${esc(nameOf(x[1]))}）：${esc(x[2])}</p>`).join('')}</div>`;
+ if(isHost){
+  if(TV.ap)h+=`<button type="button" class="big${TV.r+1>=TV.n?' gold':''}" data-a="tnext">${TV.r+1>=TV.n?'全部開完，開始拆禮物':'下一張'}</button>`;
+ }else if(TV.ap)h+=`<p class="mut c">等主持人${TV.r+1>=TV.n?'開始拆禮物':'翻下一張'}</p>`;
+ return h;
+}
 function pView(){
  if(netState==='fail')return `<div class="stage">${box(0,false,false)}<p class="lead">連不上房間</p><p class="mut">檢查網路後再試一次。</p></div><button type="button" class="big" data-a="retry">重新連線</button><button type="button" class="ghost" data-a="home">← 回選單</button>`;
  if(!D)return `<div class="stage">${box(0,false,false)}<p class="lead">${netState==='on'?`已進入房號 <b>${esc(PL.code)}</b>，等主持人…`:`連線到房號 ${esc(PL.code)}…`}</p><p class="mut">${netState==='on'?'一直沒反應的話，確認房號跟主持人手機上的一樣。':slow?'有點久，檢查一下網路。':''}</p></div><button type="button" class="ghost" data-a="home">← 回選單</button>`;
@@ -495,6 +606,8 @@ function pView(){
   if(PL.bid&&PL.bid.k===D.bk&&!editing)return h+`<p class="win">你出了 <strong>${PL.bid.v}</strong> 個</p>${st}<button type="button" class="ghost" data-a="edit">改出價</button><h2>剩下籌碼</h2>`+roster();
   return h+bidPanel(pl.chips,'pbid')+st+`<p class="tip">${tipFor(pl)}</p>`;
  }
+ if(D.phase==='tbid'){if(D.bk!==lastKey){lastKey=D.bk;tmp=0;editing=false}return tbidView(false)}
+ if(D.phase==='treveal')return trevealView(false);
  return (V[D.phase]||(()=>''))();
 }
 
@@ -570,6 +683,15 @@ const A={
  gsend(){const w=clean(GD.w,40);if(!ref||!GD.p||!w)return;ref.child('photos/'+PID).set({w,p:GD.p,t:Date.now()}).catch(()=>{});GEDIT=false;render()},
  gedit(){GEDIT=true;GD={w:PH[PID]?.w||'',p:PH[PID]?.p||''};render()},
  gcancel(){GEDIT=false;render()},
+ totrap(){if(!S.net){act(()=>{S.round=S.gifts.length;S.phase='unwrap'});scrollTo(0,0);return}
+  if(ref){ref.child('bids').remove().catch(()=>{});ref.child('tch').remove().catch(()=>{})}
+  bidsRaw={};tchRaw={};
+  act(()=>{S.trap={cards:shuf([1,2,3,4,5]),owner:[],idx:0,last:null,rorder:[],ridx:0,hist:[],cur:0,h:-1,nd:false,tg:[],two:false,ap:false,res:''};S.bidders=S.players.map((p,i)=>i);S.bidKey=tkey();S.bids={};S.myBid=null;S.phase='tbid'});
+  scrollTo(0,0)},
+ tnext(){if(!S.trap||!S.trap.ap)return;tsel=[];act(()=>{const T=S.trap;T.hist.push([T.cur,T.h,T.res]);T.ridx++;if(T.ridx>=T.rorder.length){S.round=S.gifts.length;S.phase='unwrap';return}revealCur()});scrollTo(0,0)},
+ tpick(d){const p=+d.p,two=!!(role==='host'?(S.trap&&S.trap.two):(D.tr&&D.tr.two));tsel=two?(tsel.includes(p)?tsel.filter(x=>x!==p):(tsel.length<2?tsel.concat([p]):tsel)):[p];render()},
+ tconfirm(){const T=S.trap;if(!T||!T.nd||T.ap||tsel.length!==(T.two?2:1))return;const pick=tsel.slice();tsel=[];act(()=>{tapply(pick)})},
+ tsend(){if(!ref||!D||!D.tr||!D.tr.nd||tsel.length!==(D.tr.two?2:1))return;tsent=D.gid+'-r'+D.tr.r;ref.child('tch/'+PID).set({k:tsent,t:tsel.slice()}).catch(()=>{});render()},
  peek(){act(()=>{S.phase='bid'});tmp=0;render()},
  bid(){const v=tmp;tmp=0;act(()=>{S.bids[S.bidders[S.bidIdx]]=v;S.bidIdx++;if(S.bidIdx<S.bidders.length)S.phase='pass';else resolve()});scrollTo(0,0)},
  hbid(){S.myBid={k:S.bidKey,v:tmp};tmp=0;editing=false;save();hostTick();publish();render()},
@@ -579,7 +701,7 @@ const A={
   ref.child('bids/'+PID).set(PL.bid).catch(()=>{});render();
  },
  edit(){editing=true;tmp=(role==='player'?PL.bid?.v:S.myBid?.v)||0;render()},
- force(){act(()=>{const got=collect();S.bidders.forEach(i=>{if(got[i]==null)got[i]=0});S.bids=got;resolve()})},
+ force(){act(()=>{const got=collect();S.bidders.forEach(i=>{if(got[i]==null)got[i]=0});S.bids=got;S.phase==='tbid'?tresolve():resolve()})},
  draw(){
   if(drawing)return;drawing=true;
   const ws=S.top,el=$('#drawname'),btn=document.querySelector('[data-a=draw]');
@@ -643,7 +765,7 @@ function render(fromNet){
  else{D=S;save()}
  const ph=role==='player'?(D?D.phase:'wait'):role?S.phase:'home';
  app.innerHTML=!role?V.home():role==='player'?pView():(V[S.phase]||V.setup)();
- $('#sub').textContent={home:'聖誕節籌碼競標',setup:'一支手機傳著玩',lobby:'等大家加入',pass:'暗標中',bid:'偷偷出價中',nbid:'大家出價中',reveal:'開標',open:'公開喊價',last:'最後一份',unwrap:'拆禮物',done:'結果',wait:'加入房間'}[ph]||'';
+ $('#sub').textContent={home:'聖誕節籌碼競標',setup:'一支手機傳著玩',lobby:'等大家加入',pass:'暗標中',bid:'偷偷出價中',nbid:'大家出價中',tbid:'陷阱卡競標',treveal:'開陷阱卡',reveal:'開標',open:'公開喊價',last:'最後一份',unwrap:'拆禮物',done:'結果',wait:'加入房間'}[ph]||'';
  document.querySelector('header').style.display=role?'':'none';
  const canUndo=role==='local'||role==='host';
  $('#undo').style.display=canUndo&&!['setup','lobby'].includes(S.phase)?'':'none';
