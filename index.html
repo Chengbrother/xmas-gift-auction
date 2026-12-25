@@ -201,6 +201,7 @@ const $=s=>document.querySelector(s);
 const app=$('#app'),layer=$('#layer');
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const K_LOCAL='gift-auction-v1',K_HOST='gift-net-host-v1',K_PL='gift-net-player-v1',K_ROLE='gift-role';
+const K_HPHOTO='gift-host-photo-v1';let restoring=false;
 const rnd=n=>Math.random().toString(36).slice(2,2+n).padEnd(n,'x');
 let PID=LS.get('gift-pid');if(typeof PID!=='string'||!/^[a-z0-9]{6,16}$/.test(PID)){PID=rnd(10);LS.set('gift-pid',PID)}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -226,6 +227,7 @@ function act(fn){hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();fn(
 const NOP={name:'?',chips:0,gift:-1,pid:''};
 const P=i=>(D&&D.players&&D.players[i])||NOP;
 const key=()=>S.gid+'-'+S.round+'-'+(S.att||0);
+const newAtt=()=>Math.random().toString(36).slice(2,8);
 
 // ===== 網路（Firebase Realtime Database） =====
 let fdb=null,ref=null,netState='off',hostPub=null,joined=[],bidsRaw={},opsRaw={},offs=[],lastPub='',slow=false;
@@ -269,6 +271,16 @@ function connect(){
  }
 }
 function onNet(){if(role!=='host')return;hostTick();publish();render(true)}
+function restoreOwnPhoto(){
+ if(!ref)return;
+ let photo=null;
+ if(role==='player'){if(!hostPub||hostPub.phase!=='lobby'||!PL.photo||PL.photo.code!==PL.code)return;photo=PL.photo}
+ else if(role==='host'){if(!S||S.phase!=='lobby'||!S.play)return;const hp=LS.get(K_HPHOTO);if(!hp||hp.code!==S.code)return;photo=hp}
+ else return;
+ if(!photo.p||!photo.w||(PH[PID]&&PH[PID].p)||restoring)return;
+ restoring=true;
+ ref.child('photos/'+PID).set({w:photo.w,p:photo.p,t:Date.now()}).catch(()=>{}).finally(()=>{restoring=false});
+}
 function setPhoto(k,v){
  if(v&&typeof v==='object'&&String(v.p||'').startsWith('data:image/jpeg;base64,')&&clean(v.w,40))PH[k]={w:clean(v.w,40),p:String(v.p)};
  else{delete PH[k];if(k===PID){GD={w:'',p:''};GEDIT=false}}
@@ -310,7 +322,7 @@ function hostTick(){
  }
  if(S.phase==='treveal'&&S.trap&&!S.trap.ap&&S.trap.nd){
   const hp=S.players[S.trap.h],sub=hp&&tchRaw[hp.pid];
-  if(sub&&sub.k===rkey()&&Array.isArray(sub.t)){tapply(sub.t.map(Number));save()}
+  if(sub&&sub.k===rkey()&&Array.isArray(sub.t)){hist.push(JSON.stringify(S));tapply(sub.t.map(Number));save()}
  }
 }
 function pub(){
@@ -322,7 +334,7 @@ function pub(){
  if(S.phase==='nbid'||S.phase==='tbid')p.dn=Object.keys(collect()).map(Number);
  if(S.phase==='reveal'){p.rv=S.reveal;p.top=S.top;p.max=S.max;p.dr=S.drawn}
  if(S.phase==='last')p.lp=S.lastP;
- if(S.trap&&(S.phase==='tbid'||S.phase==='treveal')){const T=S.trap;p.tr={n:T.cards.length,i:T.idx,last:T.last?{w:T.last.w,max:T.last.max,tie:T.last.tie?1:0}:null};if(S.phase==='treveal'){p.tr.r=T.ridx;p.tr.c=T.cur;p.tr.h=T.h;p.tr.nd=T.nd?1:0;p.tr.tg=T.tg;p.tr.two=T.two?1:0;p.tr.ap=T.ap?1:0;p.tr.res=T.res;p.tr.hist=T.hist}}
+ if(S.trap&&(S.phase==='tbid'||S.phase==='ttie'||S.phase==='treveal')){const T=S.trap;p.tr={n:T.cards.length,i:T.idx,last:T.last?{w:T.last.w,max:T.last.max,tie:T.last.tie?1:0}:null};if(S.phase==='ttie'){p.tr.tt=T.tt;p.tr.tmx=T.tmx}if(S.phase==='treveal'){p.tr.r=T.ridx;p.tr.rk=rkey();p.tr.c=T.cur;p.tr.h=T.h;p.tr.nd=T.nd?1:0;p.tr.tg=T.tg;p.tr.two=T.two?1:0;p.tr.ap=T.ap?1:0;p.tr.res=T.res;p.tr.hist=T.hist}}
  return p;
 }
 function publish(){
@@ -475,6 +487,7 @@ ${all&&!pl?`<button type="button" class="big gold" data-a="done">看結果</butt
 
 tbid(){return tbidView(true)},
 treveal(){return trevealView(true)},
+ttie(){return ttieView(true)},
 done(){
  const gs=D.gifts.map((g,i)=>({...g,i})).sort((a,b)=>b.paid-a.paid);
  const total=D.players.length*D.chips-D.players.reduce((s,p)=>s+p.chips,0),free=D.gifts.filter(g=>g.paid===0).length;
@@ -508,8 +521,8 @@ function syncGo(){
 // ===== 魔法卡（第二輪） =====
 const shuf=a=>{const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
 const TRAP_INFO={1:['自己喝一杯','持有人自己喝一杯'],2:['旁邊兩個人喝一杯','持有人左右兩邊的人各喝一杯'],3:['指定人喝一杯','持有人指定一人喝一杯'],4:['選擇兩人交換禮物','持有人選兩人，互換他們的禮物'],5:['自己的禮物可以選擇一個人交換','持有人的禮物可以和選定的一人互換']};
-function tkey(){return S.gid+'-t'+S.trap.idx}
-function rkey(){return S.gid+'-r'+S.trap.ridx}
+function tkey(){return S.gid+'-t'+S.trap.idx+'-'+(S.att||0)}
+function rkey(){return S.gid+'-r'+S.trap.ridx+'-'+(S.att||0)}
 function gOpen(i){const p=S.players[i];const g=p&&S.gifts[p.gift];return !!g&&!g.locked}
 function unlockedOf(ex){return S.players.map((p,i)=>i).filter(i=>i!==ex&&gOpen(i))}
 function allOthers(h){return S.players.map((p,i)=>i).filter(i=>i!==h)}
@@ -520,15 +533,19 @@ function tresolve(){
  ids.forEach(i=>{S.players[i].chips-=b[i]});
  const max=Math.max(...ids.map(i=>b[i]));
  const top=ids.filter(i=>b[i]===max);
- const w=top[Math.floor(Math.random()*top.length)];
+ if(top.length>1){T.tt=top;T.tmx=max;S.phase='ttie';return}
+ tfinish(top[0],max,false);
+}
+function tfinish(w,max,rps){
+ const T=S.trap;
  T.owner[T.idx]=w;
- T.last={w,max,tie:top.length>1};
+ T.last={w,max,tie:!!rps};
+ T.tt=null;T.tmx=null;
  T.idx++;
- if(T.idx<T.cards.length){S.bidKey=tkey();S.bids={};S.myBid=null;S.bidders=S.players.map((p,i)=>i);return}
- const perm=shuf(T.cards.map((_,i)=>i));
+ if(T.idx<T.cards.length){S.bidKey=tkey();S.bids={};S.myBid=null;S.bidders=S.players.map((p,i)=>i);S.phase='tbid';return}
  const p5=T.cards.indexOf(5),p4=T.cards.indexOf(4);
- const i5=perm.indexOf(p5),i4=perm.indexOf(p4);
- if(i4<i5){perm.splice(i5,1);perm.splice(i4,0,p5)}
+ let perm;
+ do{perm=shuf(T.cards.map((_,i)=>i))}while(perm.indexOf(p5)>perm.indexOf(p4));   // 重洗到「自己的禮物換一人」在「選兩人交換」前面，允許的順序機率一樣
  T.rorder=perm;T.ridx=0;T.hist=[];
  S.phase='treveal';
  revealCur();
@@ -553,7 +570,7 @@ function tapply(t){
 }
 function chipRoster(list){return `<div class="roster">${list.map(p=>`<div class="pl"><b>${esc(p.name)}</b><span>${p.chips} 籌碼</span></div>`).join('')}</div>`}
 function cardBack(){return `<svg viewBox="0 0 100 140" class="tcard" aria-hidden="true"><rect x="4" y="4" width="92" height="132" rx="10" fill="#7a1f2b" stroke="#f6c945" stroke-width="4"/><rect x="14" y="14" width="72" height="112" rx="6" fill="none" stroke="#f6c945" stroke-width="1.5" stroke-dasharray="4 3"/><text x="50" y="90" text-anchor="middle" font-size="46" font-weight="900" fill="#f6c945" font-family="Noto Sans TC,sans-serif">?</text></svg>`}
-function trapLast(last,list){return last?`<p class="mut c">上一張：<b>${esc(list[last.w]?list[last.w].name:'?')}</b> 以 ${last.max} 籌碼得標${last.tie?'（平手，隨機抽出）':''}</p>`:''}
+function trapLast(last,list){return last?`<p class="mut c">上一張：<b>${esc(list[last.w]?list[last.w].name:'?')}</b> 以 ${last.max} 籌碼得標${last.tie?'（平手，猜拳決定）':''}</p>`:''}
 function tbidView(isHost){
  const PLS=isHost?S.players:D.players;
  const TI=isHost?S.trap.idx:(D.tr?D.tr.i:0),TN=isHost?S.trap.cards.length:(D.tr?D.tr.n:5),TL=isHost?S.trap.last:(D.tr?D.tr.last:null);
@@ -570,13 +587,25 @@ function tbidView(isHost){
  }
  return h;
 }
+function ttieView(isHost){
+ const TV=isHost?{i:S.trap.idx,n:S.trap.cards.length,last:S.trap.last,tt:S.trap.tt||[],mx:S.trap.tmx,players:S.players}:{i:D.tr.i,n:D.tr.n,last:D.tr.last,tt:D.tr.tt||[],mx:D.tr.tmx,players:D.players};
+ const PLS=TV.players;
+ const head=TV.mx===0?`沒人出價！${TV.tt.length} 個人猜拳`:`平手！${TV.tt.length} 個人都出 ${TV.mx}`;
+ let h=`<div class="stage">${cardBack()}<h2>魔法卡 ${TV.i+1} / ${TV.n}</h2><p class="mut">內容保密，開牌前誰也不知道</p></div>`+trapLast(TV.last,PLS)+chipRoster(PLS)+`<div class="card"><h2>${head}</h2>`;
+ if(isHost){
+  h+=`<p class="mut">猜拳決定誰得標，點贏家。</p><div class="tied">${TV.tt.map(i=>`<button type="button" data-a="tpickwin" data-p="${i}">${esc(PLS[i]?PLS[i].name:'?')}</button>`).join('')}</div>`;
+ }else{
+  h+=`<p class="mut">${esc(TV.tt.map(i=>PLS[i]?PLS[i].name:'?').join('、'))} 猜拳中，等主持人點贏家。</p>`;
+ }
+ return h+'</div>';
+}
 function trevealView(isHost){
  const TV=isHost?{c:S.trap.cur,h:S.trap.h,nd:!!S.trap.nd,tg:S.trap.tg||[],two:!!S.trap.two,ap:!!S.trap.ap,res:S.trap.res||'',hist:S.trap.hist||[],r:S.trap.ridx,n:S.trap.rorder.length}:{c:D.tr.c,h:D.tr.h,nd:!!D.tr.nd,tg:D.tr.tg||[],two:!!D.tr.two,ap:!!D.tr.ap,res:D.tr.res||'',hist:D.tr.hist||[],r:D.tr.r,n:D.tr.n};
  const PLS=isHost?S.players:D.players;
  const me=PLS.findIndex(p=>p.pid===PID);
  const nameOf=i=>PLS[i]?PLS[i].name:'?';
  const info=TRAP_INFO[TV.c]||['?',''];
- const kk=(isHost?S.gid:D.gid)+'-r'+TV.r;
+ const kk=isHost?rkey():((D.tr&&D.tr.rk)||(D.gid+'-r'+TV.r));
  if(tselKey!==kk){tsel=[];tselKey=kk}
  const holderIsMe=!isHost&&TV.h===me;
  const hostIsHolder=isHost&&TV.h===me;
@@ -614,6 +643,7 @@ function pView(){
   return h+bidPanel(pl.chips,'pbid')+st+`<p class="tip">${tipFor(pl)}</p>`;
  }
  if(D.phase==='tbid'){if(D.bk!==lastKey){lastKey=D.bk;tmp=0;editing=false}return tbidView(false)}
+ if(D.phase==='ttie')return ttieView(false);
  if(D.phase==='treveal')return trevealView(false);
  return (V[D.phase]||(()=>''))();
 }
@@ -655,10 +685,10 @@ const A={
   const c=($('#jc').value||'').replace(/\D/g,'').slice(0,4),n=clean($('#jn').value),g={w:clean(JG.w,40),p:JG.p};
   if(c.length!==4){msg='房號要是 4 位數字';render();return}
   if(!n){msg='請填你的名字';render();return}
-  if(!g.p||!g.w){msg='請先拍照，再填一句話描述';render();return}
+  if((!g.p||!g.w)&&!(PL.code===c&&PL.name===n)){msg='請先拍照，再填一句話描述';render();return}
   if(PL.code!==c)PL.bid=null,PL.op=null;
   PL.code=c;PL.name=n;LS.set(K_PL,PL);setRole('player');render();connect();
-  if(ref)ref.child('photos/'+PID).set({w:g.w,p:g.p,t:Date.now()}).catch(()=>{});
+  if(ref&&g.p&&g.w){ref.child('photos/'+PID).set({w:g.w,p:g.p,t:Date.now()}).catch(()=>{});PL.photo={code:c,w:g.w,p:g.p};LS.set(K_PL,PL)}
   JG={w:'',p:''};scrollTo(0,0);
  },
  retry(){connect()},
@@ -687,7 +717,7 @@ const A={
   scrollTo(0,0);
  },
  kick(d){if(ref&&/^[a-z0-9]+$/.test(d.p)){ref.child('players/'+d.p).remove().catch(()=>{});ref.child('photos/'+d.p).remove().catch(()=>{})}},
- gsend(){const w=clean(GD.w,40);if(!ref||!GD.p||!w)return;ref.child('photos/'+PID).set({w,p:GD.p,t:Date.now()}).catch(()=>{});GEDIT=false;render()},
+ gsend(){const w=clean(GD.w,40);if(!ref||!GD.p||!w)return;ref.child('photos/'+PID).set({w,p:GD.p,t:Date.now()}).catch(()=>{});if(role==='host')LS.set(K_HPHOTO,{code:S.code,w,p:GD.p});else{PL.photo={code:PL.code,w,p:GD.p};LS.set(K_PL,PL)}GEDIT=false;render()},
  gedit(){GEDIT=true;GD={w:PH[PID]?.w||'',p:PH[PID]?.p||''};render()},
  gcancel(){GEDIT=false;render()},
  totrap(){if(!S.net){act(()=>{S.round=S.gifts.length;S.phase='unwrap'});scrollTo(0,0);return}
@@ -695,10 +725,11 @@ const A={
   bidsRaw={};tchRaw={};
   act(()=>{S.trap={cards:shuf([1,2,3,4,5]),owner:[],idx:0,last:null,rorder:[],ridx:0,hist:[],cur:0,h:-1,nd:false,tg:[],two:false,ap:false,res:''};S.bidders=S.players.map((p,i)=>i);S.bidKey=tkey();S.bids={};S.myBid=null;S.phase='tbid'});
   scrollTo(0,0)},
+ tpickwin(d){const p=+d.p,T=S.trap;if(!T||S.phase!=="ttie"||!T.tt||T.tt.indexOf(p)<0)return;const mx=T.tmx;act(()=>{tfinish(p,mx,true)})},
  tnext(){if(!S.trap||!S.trap.ap)return;tsel=[];act(()=>{const T=S.trap;T.hist.push([T.cur,T.h,T.res]);T.ridx++;if(T.ridx>=T.rorder.length){S.round=S.gifts.length;S.phase='unwrap';return}revealCur()});scrollTo(0,0)},
  tpick(d){const p=+d.p,two=!!(role==='host'?(S.trap&&S.trap.two):(D.tr&&D.tr.two));tsel=two?(tsel.includes(p)?tsel.filter(x=>x!==p):(tsel.length<2?tsel.concat([p]):tsel)):[p];render()},
  tconfirm(){const T=S.trap;if(!T||!T.nd||T.ap||tsel.length!==(T.two?2:1))return;const pick=tsel.slice();tsel=[];act(()=>{tapply(pick)})},
- tsend(){if(!ref||!D||!D.tr||!D.tr.nd||tsel.length!==(D.tr.two?2:1))return;tsent=D.gid+'-r'+D.tr.r;ref.child('tch/'+PID).set({k:tsent,t:tsel.slice()}).catch(()=>{});render()},
+ tsend(){if(!ref||!D||!D.tr||!D.tr.nd||tsel.length!==(D.tr.two?2:1))return;tsent=D.tr.rk||(D.gid+'-r'+D.tr.r);ref.child('tch/'+PID).set({k:tsent,t:tsel.slice()}).catch(()=>{});render()},
  peek(){act(()=>{S.phase='bid'});tmp=0;render()},
  bid(){const v=tmp;tmp=0;act(()=>{S.bids[S.bidders[S.bidIdx]]=v;S.bidIdx++;if(S.bidIdx<S.bidders.length)S.phase='pass';else resolve()});scrollTo(0,0)},
  hbid(){S.myBid={k:S.bidKey,v:tmp};tmp=0;editing=false;save();hostTick();publish();render()},
@@ -724,7 +755,7 @@ const A={
   act(()=>{const g=S.gifts[S.round];g.winner=p;g.paid=v;S.players[p].gift=S.round;if(S.mode==='open')S.players[p].chips-=v;S.round++;begin()});
   scrollTo(0,0);
  },
- rebid(){act(()=>{S.bidders=S.top.slice();S.bids={};S.rebid=true;S.drawn=-1;if(S.net){S.att=(S.att||0)+1;S.bidKey=key();S.myBid=null;S.phase='nbid'}else{S.bidIdx=0;S.phase='pass'}})},
+ rebid(){act(()=>{S.bidders=S.top.slice();S.bids={};S.rebid=true;S.drawn=-1;if(S.net){S.att=newAtt();S.bidKey=key();S.myBid=null;S.phase='nbid'}else{S.bidIdx=0;S.phase='pass'}})},
  sel(d){sel=+d.p;tmp=Math.min(tmp,S.players[sel].chips);render()},
  tounwrap(){act(()=>{S.round=S.gifts.length;S.phase='unwrap'});scrollTo(0,0)},
  sheet(d){const i=+d.i,g=D.gifts[i];if(!g)return;if(role==='player'&&P(g.winner).pid!==PID)return;sheet=i;renderSheet()},
@@ -772,7 +803,7 @@ function render(fromNet){
  else{D=S;save()}
  const ph=role==='player'?(D?D.phase:'wait'):role?S.phase:'home';
  app.innerHTML=!role?V.home():role==='player'?pView():(V[S.phase]||V.setup)();
- $('#sub').textContent={home:'聖誕節籌碼競標',setup:'一支手機傳著玩',lobby:'等大家加入',pass:'暗標中',bid:'偷偷出價中',nbid:'大家出價中',tbid:'魔法卡競標',treveal:'開魔法卡',reveal:'開標',open:'公開喊價',last:'最後一份',unwrap:'拆禮物',done:'結果',wait:'加入房間'}[ph]||'';
+ $('#sub').textContent={home:'聖誕節籌碼競標',setup:'一支手機傳著玩',lobby:'等大家加入',pass:'暗標中',bid:'偷偷出價中',nbid:'大家出價中',tbid:'魔法卡競標',treveal:'開魔法卡',ttie:'魔法卡猜拳',reveal:'開標',open:'公開喊價',last:'最後一份',unwrap:'拆禮物',done:'結果',wait:'加入房間'}[ph]||'';
  document.querySelector('header').style.display=role?'':'none';
  const canUndo=role==='local'||role==='host';
  $('#undo').style.display=canUndo&&!['setup','lobby'].includes(S.phase)?'':'none';
@@ -787,12 +818,13 @@ function render(fromNet){
  }else net.innerHTML='';
  $('#cf').innerHTML=askReset?`<div class="confirm"><span>${role==='host'?'清掉這局，回到等人加入？':'清掉這局，回到設定？'}</span><button type="button" id="yes">清掉</button><button type="button" id="no">取消</button></div>`:'';
  if(sheet>=0&&role==='player')renderSheet();
+ restoreOwnPhoto();
  if(role==='host')publish();
 }
 
 document.addEventListener('click',e=>{
  const id=e.target.closest('button')?.id;
- if(id==='undo'){if(hist.length){S=JSON.parse(hist.pop());if(S.net&&S.phase==='nbid'){S.att=(S.att||0)+1;S.bidKey=key();S.myBid=null}tmp=0;sel=-1;sheet=-1;editing=false;renderSheet();render()}return}
+ if(id==='undo'){if(hist.length){S=JSON.parse(hist.pop());if(S.net){S.att=newAtt();if(S.phase==='nbid'){S.bidKey=key();S.myBid=null}else if(S.phase==='tbid'){S.bidKey=tkey();S.myBid=null}if(ref){ref.child('bids').remove().catch(()=>{});ref.child('tch').remove().catch(()=>{})}}tmp=0;sel=-1;sheet=-1;editing=false;renderSheet();render()}return}
  if(id==='reset'){if(role==='player'){if(ref){ref.child('players/'+PID).remove().catch(()=>{});ref.child('photos/'+PID).remove().catch(()=>{})}PL.bid=null;PL.op=null;LS.set(K_PL,PL);A.home();return}askReset=true;render();return}
  if(id==='yes'){askReset=false;act(()=>{S=S.net?freshHost(S):fresh(S)});if(ref&&role==='host')ref.child('gp').remove().catch(()=>{});hist=[];render();return}
  if(id==='no'){askReset=false;render();return}
