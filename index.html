@@ -206,7 +206,7 @@ if(!['local','host','player'].includes(role))role=L.phase!=='setup'?'local':null
 if(role==='host'&&!H)role=null;
 if(role==='player'&&!PL.code)role=null;
 let S=role==='host'?H:L, D=S;
-let PH={},GP={},GD={w:'',p:''},GEDIT=false;
+let PH={},GP={},GD={w:'',p:''},GEDIT=false,JG={w:'',p:''};
 let hist=[],tmp=0,sel=-1,sheet=-1,askReset=false,drawing=false,editing=false,lastKey='',pending=false,msg='';
 
 const save=()=>{if(role==='host'){H=S;LS.set(K_HOST,S)}else if(role==='local'){L=S;LS.set(K_LOCAL,S)}};
@@ -361,7 +361,8 @@ home(){
 <p class="lead">每人 10 個以上的籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。出價不論贏輸都會從籌碼扣掉。</p>
 <div class="opt"><b>加入房間</b><span>輸入主持人手機上的 4 位數房號</span>
 <p class="tip">要先幫自己的禮物拍照，再用一句話描述。描述時不能直接講出禮物本體，講出來就要罰喝一杯。</p>
-<div class="row"><input class="field" id="jc" inputmode="numeric" maxlength="4" placeholder="房號" value="${esc(PL.code||'')}" autocomplete="off"><input class="field" id="jn" maxlength="10" placeholder="你的名字" value="${esc(PL.name||'')}" autocomplete="off"></div>
+<div class="grow"><label class="gph${JG.p?' has':''}"><input type="file" accept="image/*" capture="environment" data-k="jp" hidden>${JG.p?`<img src="${esc(JG.p)}" alt="">`:'<span>拍照</span>'}</label><div class="gtxt"><input type="text" class="field" data-k="jw" value="${esc(JG.w)}" maxlength="40" autocomplete="off" placeholder="一句話描述包裝（例：紅色大盒，外面綁金色緞帶）"></div></div>
+<div class="row"><input class="field" id="jc" data-k="jc" inputmode="numeric" maxlength="4" placeholder="房號" value="${esc(PL.code||'')}" autocomplete="off"><input class="field" id="jn" data-k="jn" maxlength="10" placeholder="你的名字" value="${esc(PL.name||'')}" autocomplete="off"></div>
 ${msg?`<p class="err">${esc(msg)}</p>`:''}<button type="button" class="big" data-a="join">加入</button></div>
 <button type="button" class="opt" data-a="gohost"><b>開房間（我當主持人）</b><span>大家用自己的手機偷偷出價，開標時同時看到</span></button>`},
 
@@ -531,11 +532,14 @@ const A={
  golocal(){setRole('local');render();scrollTo(0,0)},
  gohost(){if(!H)H=freshHost();LS.set(K_HOST,H);setRole('host');render();connect();scrollTo(0,0)},
  join(){
-  const c=($('#jc').value||'').replace(/\D/g,'').slice(0,4),n=clean($('#jn').value);
+  const c=($('#jc').value||'').replace(/\D/g,'').slice(0,4),n=clean($('#jn').value),g={w:clean(JG.w,40),p:JG.p};
   if(c.length!==4){msg='房號是 4 位數字';render();return}
   if(!n){msg='填一下你的名字';render();return}
+  if(!g.p||!g.w){msg='先拍照，再填一句話描述';render();return}
   if(PL.code!==c)PL.bid=null,PL.op=null;
-  PL.code=c;PL.name=n;LS.set(K_PL,PL);setRole('player');render();connect();scrollTo(0,0);
+  PL.code=c;PL.name=n;LS.set(K_PL,PL);setRole('player');render();connect();
+  if(ref)ref.child('photos/'+PID).set({w:g.w,p:g.p,t:Date.now()}).catch(()=>{});
+  JG={w:'',p:''};scrollTo(0,0);
  },
  retry(){connect()},
  start(){act(()=>{
@@ -667,7 +671,10 @@ document.addEventListener('click',e=>{
  const f=A[t.dataset.a];if(f)f(t.dataset,e);
 });
 app.addEventListener('input',e=>{
- const t=e.target,k=t.dataset.k;if(k==='gw'){GD.w=t.value;syncGift();return}
+ const t=e.target,k=t.dataset.k;if(k==='jw'){JG.w=t.value;return}
+ if(k==='jc'){PL.code=t.value;return}
+ if(k==='jn'){PL.name=t.value;return}
+ if(k==='gw'){GD.w=t.value;syncGift();return}
  if(!k||!role||role==='player'||t.type==='file')return;
  if(t.dataset.i!=null){if(!Array.isArray(S[k]))S[k]=[];S[k][+t.dataset.i]=t.value}else S[k]=t.value;
  if(k==='names'&&t.dataset.i!=null){const gi=app.querySelector('[data-k=froms][data-i="'+t.dataset.i+'"]');if(gi&&!(S.froms&&S.froms[+t.dataset.i]!=null))gi.value=t.value}
@@ -675,7 +682,8 @@ app.addEventListener('input',e=>{
  save();if(role==='host')publish();syncGo();
 });
 app.addEventListener('change',e=>{
- const t=e.target;if(t.dataset.k==='gp'){const f=t.files&&t.files[0];if(f)compressPhoto(f).then(d=>{GD.p=d;render()}).catch(()=>render());return}
+ const t=e.target;if(t.dataset.k==='jp'){const f=t.files&&t.files[0];if(f)compressPhoto(f).then(d=>{JG.p=d;render()}).catch(()=>render());return}
+ if(t.dataset.k==='gp'){const f=t.files&&t.files[0];if(f)compressPhoto(f).then(d=>{GD.p=d;render()}).catch(()=>render());return}
  if(!role||role==='player')return;
  if(t.type==='radio'){S[t.name]=t.value;render()}
  else if(t.type==='checkbox'){S[t.name]=t.checked;render()}
