@@ -138,6 +138,14 @@ button.pl.sel{border-color:var(--gold);background:rgba(246,201,69,.18)}
 .confirm span{flex:1}
 .confirm button{min-height:40px;padding:0 12px;border-radius:10px;background:#fff;color:var(--red2);font-weight:700}
 .confirm button+button{background:transparent;color:#fff;border:1px solid #fff}
+.grow{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;align-items:center;margin-top:10px}
+.gph{display:flex;flex-direction:column;align-items:center;justify-content:center;width:84px;height:84px;border-radius:14px;border:1px dashed var(--line);background:var(--bg2);font-size:13px;color:var(--mut);overflow:hidden;cursor:pointer}
+.gph.has{border-style:solid;border-color:var(--gold)}
+.gph img{width:100%;height:100%;object-fit:cover}
+.gtxt{display:grid;gap:6px;min-width:0}
+.wrap-photo{display:block;width:min(70vw,260px);aspect-ratio:1/1;object-fit:cover;border-radius:18px;margin:0 auto;border:2px solid var(--gold)}
+.gthumb{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:12px;margin-bottom:6px}
+.rthumb{width:52px;height:52px;object-fit:cover;border-radius:10px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -178,8 +186,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const clean=(x,n=10)=>String(x==null?'':x).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁤﻿]/g,'').trim().slice(0,n);
 const PAL=[['#e63946','#f6c945'],['#f6c945','#e63946'],['#3a86ff','#ffffff'],['#8e44ad','#f6c945'],['#f4f1ea','#e63946'],['#ff7aa2','#ffffff'],['#2ec4b6','#e63946'],['#ff9f1c','#2b59c3'],['#c9ced6','#1d6f4f'],['#6a4c93','#ff7aa2'],['#e76f51','#ffffff'],['#2a9d8f','#f6c945']];
 
-function fresh(p){return{phase:'setup',n:p?.n||9,names:p?.names||[],wraps:[],froms:p?.froms||[],chips:p?.chips||10,mode:p?.mode||'sealed',tie:p?.tie||'random'}}
-function freshHost(p){return{net:true,phase:'lobby',code:p?.code||String(1000+Math.floor(Math.random()*9000)),gid:rnd(6),chips:p?.chips||10,tie:p?.tie||'random',mode:'sealed',wraps:[],froms:[],play:p?p.play:true,myName:p?.myName||'',att:0}}
+function fresh(p){return{phase:'setup',n:p?.n||9,names:p?.names||[],wraps:p?.wraps||[],froms:p?.froms||[],photos:p?.photos||[],chips:p?.chips||10,mode:p?.mode||'sealed',tie:p?.tie||'random'}}
+function freshHost(p){return{net:true,phase:'lobby',code:p?.code||String(1000+Math.floor(Math.random()*9000)),gid:rnd(6),chips:p?.chips||10,tie:p?.tie||'random',mode:'sealed',wraps:p?.wraps||[],froms:p?.froms||[],photos:p?.photos||[],play:p?p.play:true,myName:p?.myName||'',att:0}}
 
 let role=LS.get(K_ROLE);
 let L=LS.get(K_LOCAL);if(!L||!L.phase)L=fresh();
@@ -262,7 +270,7 @@ function hostTick(){
 function pub(){
  const p={ph:S.phase,gid:S.gid,chips:S.chips,tie:S.tie,round:S.round||0,
   pl:(S.players||[]).map(x=>[x.pid,x.name,x.chips,x.gift]),
-  gf:(S.gifts||[]).map(g=>[g.label,g.winner,g.paid,g.opened?1:0,g.content||'',(S.phase==='unwrap'||S.phase==='done')?(g.from||''):'']),
+  gf:(S.gifts||[]).map(g=>[g.label,g.winner,g.paid,g.opened?1:0,g.content||'',(S.phase==='unwrap'||S.phase==='done')?(g.from||''):'',g.photo||'']),
   bd:S.bidders||[],bk:S.bidKey||'',rb:S.rebid?1:0};
  if(S.phase==='lobby')p.lob=(S.play?[clean(S.myName)||'主持人']:[]).concat(joined.map(j=>j.name));
  if(S.phase==='nbid')p.dn=Object.keys(collect()).map(Number);
@@ -282,7 +290,7 @@ function toD(p){
   const arr=x=>Array.isArray(x)?x:[];
   return{phase:String(p.ph),gid:String(p.gid||''),chips:num(p.chips,10),tie:String(p.tie||''),round:num(p.round),
    players:arr(p.pl).map(a=>({pid:String(a[0]),name:clean(a[1])||'?',chips:num(a[2]),gift:num(a[3],-1)})),
-   gifts:arr(p.gf).map(a=>({label:clean(a[0],14),winner:num(a[1],-1),paid:num(a[2]),opened:!!a[3],content:clean(a[4],30),from:clean(a[5],10)})),
+   gifts:arr(p.gf).map(a=>({label:clean(a[0],14),winner:num(a[1],-1),paid:num(a[2]),opened:!!a[3],content:clean(a[4],30),from:clean(a[5],10),photo:(typeof a[6]==='string'&&a[6].startsWith('data:image/jpeg;base64,'))?a[6]:''})),
    bidders:arr(p.bd).map(Number),bk:String(p.bk||''),rebid:!!p.rb,lob:arr(p.lob).map(x=>clean(x)),dn:arr(p.dn).map(Number),
    reveal:arr(p.rv).map(a=>[num(a[0]),num(a[1])]),top:arr(p.top).map(Number),max:num(p.max),drawn:p.dr==null?-1:num(p.dr,-1),lastP:num(p.lp,-1)};
  }catch(e){return null}
@@ -305,7 +313,7 @@ const stepper=(k,v,lo,hi,cls='')=>`<div class="stepper ${cls}"><button type="but
 const radio=(k,opts)=>`<div class="radio">${opts.map(([v,t])=>`<label><input type="radio" name="${k}" value="${v}" ${S[k]===v?'checked':''}><span>${t}</span></label>`).join('')}</div>`;
 const shelf=()=>`<div class="shelf">${D.gifts.map((g,i)=>`<div class="sg${i===D.round?' cur':''}${g.winner>=0?' taken':''}">${box(i,false)}<span>${g.winner>=0?esc(P(g.winner).name):(i===D.round?'競標中':'')}</span></div>`).join('')}</div>`;
 const roster=()=>`<div class="roster">${D.players.map(p=>`<div class="pl${p.gift>=0?' done':''}"><b>${esc(p.name)}</b><span>${p.gift>=0?'已得標':p.chips+' 籌碼'}</span></div>`).join('')}</div>`;
-const giftHead=(extra='')=>{const g=D.gifts[D.round]||{label:''};return `<div class="stage">${box(D.round,false)}<h2>${esc(g.label)}</h2><p class="mut">第 ${D.round+1} / ${D.gifts.length} 份${extra}</p></div>`};
+const giftHead=(extra='')=>{const g=D.gifts[D.round]||{label:''};return `<div class="stage">${g.photo?`<img class="wrap-photo" src="${esc(g.photo)}" alt="">`:box(D.round,false)}<h2>${esc(g.label)}</h2><p class="mut">第 ${D.round+1} / ${D.gifts.length} 份${extra}</p></div>`};
 const bidPanel=(c,a)=>`${stepper('tmp',tmp,0,c,'huge')}<p class="mut c">你有 ${c} 個籌碼</p><div class="quick"><button type="button" data-a="set" data-v="0">不標（0）</button><button type="button" data-a="set" data-v="${c}">全押 ${c}</button></div><button type="button" class="big" data-a="${a}">確認出 ${tmp} 個</button>`;
 const tipsHtml=c=>`<details><summary>怎麼標比較划算</summary><ul>
 <li>每個人最後都會拿到一份，剩下的籌碼沒用，籌碼只決定你挑到哪份。</li>
@@ -340,10 +348,10 @@ ${tipsHtml(S.chips)}
 <div class="card"><h2>人數（也是禮物數）</h2>${stepper('n',n,2,20)}
 <h2>每人籌碼</h2>${stepper('chips',S.chips,1,50)}
 <h2>玩家名字</h2><div class="names">${Array.from({length:n},(_,i)=>`<label><span>${i+1}</span><input type="text" data-k="names" data-i="${i}" value="${esc(S.names[i]||'')}" placeholder="玩家 ${i+1}" maxlength="10" autocomplete="off"></label>`).join('')}</div>
-<h2>禮物包裝（選填，方便大家認）</h2>${wrapInputs(n)}<h2>送禮人（必填，開標時不顯示，拆開後才看得到）</h2>${giverInputs(n,S.names)}</div>
+<h2>禮物（每份都要：一句話描述包裝、拍照、送禮人）</h2>${giftRows(n,S.names)}</div>
 <div class="card"><h2>出價方式</h2>${radio('mode',[['sealed','暗標：手機輪流傳，每人偷偷輸入'],['open','公開喊價：主持人記下誰得標、出多少']])}
 ${S.mode==='sealed'?`<h2>出價一樣高怎麼辦</h2>${tieRadio()}<p class="mut">每次出價都會扣，贏了扣贏的價錢，沒標到也要扣自己出的價。</p>`:'<p class="mut">公開喊價只扣得標的人出的價。</p>'}</div>
-<button type="button" class="big" data-a="start" ${giversOk(n,S.names)?'':'disabled'}>${giversOk(n,S.names)?'開始競標':'每份禮物都要填送禮人'}</button>
+<button type="button" class="big" data-a="start" ${giversOk(n,S.names)?'':'disabled'}>${giversOk(n,S.names)?'開始競標':'每份禮物都要填包裝、拍照、送禮人'}</button>
 <button type="button" class="ghost" data-a="home">← 回選單</button>`},
 
 lobby(){
@@ -356,8 +364,8 @@ ${S.play?`<div class="names"><label><span>我</span><input type="text" data-k="m
 <div class="card"><h2>每人籌碼</h2>${stepper('chips',S.chips,1,50)}
 <h2>出價一樣高怎麼辦</h2>${tieRadio()}
 <p class="mut">每次出價都會扣，沒標到也要扣自己出的價。</p>
-${n?`<h2>禮物包裝（選填，方便大家認）</h2>${wrapInputs(n)}<h2>送禮人（必填，開標時不顯示，拆開後才看得到）</h2>${giverInputs(n,ln)}`:''}</div>
-<button type="button" class="big" data-a="hstart" ${n<2||!giversOk(n,ln)?'disabled':''}>${n<2?'至少要 2 個人才能開始':giversOk(n,ln)?`開始競標（${n} 人、${n} 份禮物）`:'每份禮物都要填送禮人'}</button>
+${n?`<h2>禮物（每份都要：一句話描述包裝、拍照、送禮人）</h2>${giftRows(n,ln)}`:''}</div>
+<button type="button" class="big" data-a="hstart" ${n<2||!giversOk(n,ln)?'disabled':''}>${n<2?'至少要 2 個人才能開始':giversOk(n,ln)?`開始競標（${n} 人、${n} 份禮物）`:'每份禮物都要填包裝、拍照、送禮人'}</button>
 <button type="button" class="ghost" data-a="home">← 回選單</button>`},
 
 pass(){
@@ -411,26 +419,27 @@ unwrap(){
  const all=D.gifts.every(g=>g.opened),pl=role==='player';
  const lead=pl?'點你自己的禮物拆開，順便記下裡面是什麼。':S.net?'每個人可以在自己手機拆自己的，也可以在這裡幫忙拆。':'點禮物，由得主拆開，順便記下裡面是什麼。';
  return `<p class="lead">${lead}</p><div class="grid">${D.gifts.map((g,i)=>{const mine=P(g.winner).pid===PID&&pl;const tap=!pl||mine;
-  return `<${tap?'button type="button" data-a="sheet" data-i="'+i+'"':'div'} class="gc${g.opened?' opened':''}${mine?' mine':''}">${box(i,g.opened)}<b>${esc(P(g.winner).name)}${mine?'（你）':''}</b><small>${g.from?'送禮 '+esc(g.from)+' · ':''}${esc(g.label)} · ${g.paid} 籌碼</small>${g.opened?`<span class="in">${g.content?esc(g.content):'已拆開'}</span>`:''}</${tap?'button':'div'}>`}).join('')}</div>
+  return `<${tap?'button type="button" data-a="sheet" data-i="'+i+'"':'div'} class="gc${g.opened?' opened':''}${mine?' mine':''}">${g.photo?`<img class="gthumb" src="${esc(g.photo)}" alt="">`:box(i,g.opened)}<b>${esc(P(g.winner).name)}${mine?'（你）':''}</b><small>${g.from?'送禮 '+esc(g.from)+' · ':''}${esc(g.label)} · ${g.paid} 籌碼</small>${g.opened?`<span class="in">${g.content?esc(g.content):'已拆開'}</span>`:''}</${tap?'button':'div'}>`}).join('')}</div>
 ${all&&!pl?`<button type="button" class="big gold" data-a="done">看結果</button>`:`<p class="mut c" style="margin-top:14px">已拆 ${D.gifts.filter(g=>g.opened).length} / ${D.gifts.length}</p>`}`},
 
 done(){
  const gs=D.gifts.map((g,i)=>({...g,i})).sort((a,b)=>b.paid-a.paid);
  const total=D.gifts.reduce((s,g)=>s+g.paid,0),free=D.gifts.filter(g=>g.paid===0).length;
  return `<div class="stats"><div><b>${total}</b><span>總共花掉籌碼</span></div><div><b>${gs[0]?gs[0].paid:0}</b><span>最貴一份</span></div><div><b>${free}</b><span>份免費拿</span></div></div>
-<div class="res">${gs.map(g=>`<div class="rr">${box(g.i,true)}<div><b>${esc(P(g.winner).name)}</b><span>${g.from?'送禮 '+esc(g.from)+' · ':''}${esc(g.label)}${g.content?' → '+esc(g.content):''}</span></div><em>${g.paid}</em></div>`).join('')}</div>
+<div class="res">${gs.map(g=>`<div class="rr">${g.photo?`<img class="rthumb" src="${esc(g.photo)}" alt="">`:box(g.i,true)}<div><b>${esc(P(g.winner).name)}</b><span>${g.from?'送禮 '+esc(g.from)+' · ':''}${esc(g.label)}${g.content?' → '+esc(g.content):''}</span></div><em>${g.paid}</em></div>`).join('')}</div>
 <button type="button" class="big" data-a="copy" id="copy">複製結果</button>`+(isHost()?`<button type="button" class="ghost" data-a="again">同一群人再玩一局</button>`:'')}
 };
 const wrapInputs=n=>`<div class="names">${Array.from({length:n},(_,i)=>`<label><span>${i+1}</span><input type="text" data-k="wraps" data-i="${i}" value="${esc(S.wraps[i]||'')}" placeholder="例：${['紅色大盒','金色小袋','藍色長盒','紫色圓筒','白色方盒','粉紅袋子','綠色扁盒','橘色盒子','銀色袋子'][i%9]}" maxlength="14" autocomplete="off"></label>`).join('')}</div>`;
 const tieRadio=()=>radio('tie',[['random','手機隨機抽籤'],['rps','平手的人猜拳，主持人點贏家'],['rebid','平手的人再暗標一次']]);
 const lobbyNames=()=>(S.play?[clean(S.myName)||'主持人']:[]).concat(joined.map(j=>j.name));
 const giverOf=(i,defs)=>clean(S.froms?.[i]??defs[i]??'',10);
-const giversOk=(n,defs)=>Array.from({length:n},(_,i)=>giverOf(i,defs)).every(Boolean);
-const giverInputs=(n,defs)=>`<div class="names">${Array.from({length:n},(_,i)=>`<label><span>${i+1}</span><input type="text" data-k="froms" data-i="${i}" value="${esc(S.froms?.[i]??defs[i]??'')}" placeholder="送禮人" maxlength="10" autocomplete="off"></label>`).join('')}</div>`;
+const giversOk=(n,defs)=>Array.from({length:n},(_,i)=>!!clean(S.wraps?.[i],40)&&!!S.photos?.[i]&&!!giverOf(i,defs)).every(Boolean);
+const giftRows=(n,defs)=>Array.from({length:n},(_,i)=>{const ph=S.photos?.[i]||'';return `<div class="grow"><label class="gph${ph?' has':''}"><input type="file" accept="image/*" capture="environment" data-k="photo" data-i="${i}" hidden>${ph?`<img src="${esc(ph)}" alt="">`:'<span>拍照</span>'}</label><div class="gtxt"><input type="text" class="field" data-k="wraps" data-i="${i}" value="${esc(S.wraps?.[i]||'')}" placeholder="包裝描述（例：${['紅色大盒，外面綁金色緞帶','金色小袋，裝著巧克力','藍色長盒，包著銀色包裝紙','紫色圓筒，印有雪花圖案','白色方盒，貼著小熊貼紙','粉紅紙袋，露出聖誕襪一角','綠色扁盒，寫著 Merry Christmas','橘色盒子，用麻繩綁起來','銀色紙袋，裡面有一瓶香氛'][i%9]}）" maxlength="40" autocomplete="off"><input type="text" class="field" data-k="froms" data-i="${i}" value="${esc(S.froms?.[i]??defs[i]??'')}" placeholder="送禮人" maxlength="10" autocomplete="off"></div></div>`}).join('');
+function compressPhoto(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const img=new Image();img.onload=()=>{try{const r=Math.min(1,400/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*r));c.height=Math.max(1,Math.round(img.height*r));c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.7))}catch(e){rej(e)}finally{URL.revokeObjectURL(url)}};img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('bad image'))};img.src=url})}
 function syncGo(){
  const b=document.querySelector('[data-a=start],[data-a=hstart]');if(!b)return;
- if(b.dataset.a==='start'){const ok=giversOk(S.n,S.names);b.disabled=!ok;b.textContent=ok?'開始競標':'每份禮物都要填送禮人'}
- else{const ln=lobbyNames(),n=ln.length,ok=n>=2&&giversOk(n,ln);b.disabled=!ok;b.textContent=n<2?'至少要 2 個人才能開始':ok?`開始競標（${n} 人、${n} 份禮物）`:'每份禮物都要填送禮人'}
+ if(b.dataset.a==='start'){const ok=giversOk(S.n,S.names);b.disabled=!ok;b.textContent=ok?'開始競標':'每份禮物都要填包裝、拍照、送禮人'}
+ else{const ln=lobbyNames(),n=ln.length,ok=n>=2&&giversOk(n,ln);b.disabled=!ok;b.textContent=n<2?'至少要 2 個人才能開始':ok?`開始競標（${n} 人、${n} 份禮物）`:'每份禮物都要填包裝、拍照、送禮人'}
 }
 
 function pView(){
@@ -495,7 +504,7 @@ const A={
  start(){act(()=>{
   const n=S.n;
   S.players=Array.from({length:n},(_,i)=>({name:clean(S.names[i])||'玩家 '+(i+1),chips:S.chips,gift:-1}));
-  S.gifts=Array.from({length:n},(_,i)=>({label:clean(S.wraps[i],14)||'禮物 '+(i+1),from:giverOf(i,S.names),winner:-1,paid:0,content:'',opened:false}));
+  S.gifts=Array.from({length:n},(_,i)=>({label:clean(S.wraps[i],40)||'禮物 '+(i+1),from:giverOf(i,S.names),photo:S.photos?.[i]||'',winner:-1,paid:0,content:'',opened:false}));
   
   S.round=0;begin();scrollTo(0,0);
  })},
@@ -506,7 +515,7 @@ const A={
   bidsRaw={};opsRaw={};
   act(()=>{
    S.players=list.map(x=>({pid:x.pid,name:x.name,chips:S.chips,gift:-1}));
-   S.gifts=list.map((x,i)=>({label:clean(S.wraps[i],14)||'禮物 '+(i+1),from:giverOf(i,list.map(y=>y.name)),winner:-1,paid:0,content:'',opened:false}));
+   S.gifts=list.map((x,i)=>({label:clean(S.wraps[i],40)||'禮物 '+(i+1),from:giverOf(i,list.map(y=>y.name)),photo:S.photos?.[i]||'',winner:-1,paid:0,content:'',opened:false}));
    S.round=0;begin();
   });scrollTo(0,0);
  },
@@ -611,7 +620,7 @@ document.addEventListener('click',e=>{
  const f=A[t.dataset.a];if(f)f(t.dataset,e);
 });
 app.addEventListener('input',e=>{
- const t=e.target,k=t.dataset.k;if(!k||!role||role==='player')return;
+ const t=e.target,k=t.dataset.k;if(!k||!role||role==='player'||t.type==='file')return;
  if(t.dataset.i!=null){if(!Array.isArray(S[k]))S[k]=[];S[k][+t.dataset.i]=t.value}else S[k]=t.value;
  if(k==='names'&&t.dataset.i!=null){const gi=app.querySelector('[data-k=froms][data-i="'+t.dataset.i+'"]');if(gi&&!(S.froms&&S.froms[+t.dataset.i]!=null))gi.value=t.value}
  if(k==='myName'){const gi=app.querySelector('[data-k=froms][data-i="0"]');if(gi&&!(S.froms&&S.froms[0]!=null))gi.value=t.value}
@@ -621,6 +630,7 @@ app.addEventListener('change',e=>{
  const t=e.target;if(!role||role==='player')return;
  if(t.type==='radio'){S[t.name]=t.value;render()}
  else if(t.type==='checkbox'){S[t.name]=t.checked;render()}
+ else if(t.type==='file'){const i=+t.dataset.i,f=t.files&&t.files[0];if(f)compressPhoto(f).then(d=>{if(!Array.isArray(S.photos))S.photos=[];S.photos[i]=d;save();if(role==='host')publish();render()}).catch(()=>{render()})}
 });
 app.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!typing())render(true)},0));
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='jc'||e.target.id==='jn'))A.join()});
