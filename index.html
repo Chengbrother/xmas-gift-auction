@@ -358,20 +358,18 @@ const isHost=()=>role!=='player';
 const V={
 home(){
  return `<h1 class="logo-title"><img class="logo" src="logo.jpg" alt="2026 浪流連聖誕交換禮物"></h1><section class="hero">${Array.from({length:7},(_,i)=>box(i,false,false)).join('')}</section>
-<p class="lead">每人 10 個籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。出價不論贏輸都會從籌碼扣掉。</p>
-<button type="button" class="opt" data-a="gohost"><b>開房間（我當主持人）</b><span>大家用自己的手機偷偷出價，開標時同時看到</span></button>
+<p class="lead">每人 10 個以上的籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。出價不論贏輸都會從籌碼扣掉。</p>
 <div class="opt"><b>加入房間</b><span>輸入主持人手機上的 4 位數房號</span>
+<p class="tip">要先幫自己的禮物拍照，再用一句話描述。描述時不能直接講出禮物本體，講出來就要罰喝一杯。</p>
 <div class="row"><input class="field" id="jc" inputmode="numeric" maxlength="4" placeholder="房號" value="${esc(PL.code||'')}" autocomplete="off"><input class="field" id="jn" maxlength="10" placeholder="你的名字" value="${esc(PL.name||'')}" autocomplete="off"></div>
 ${msg?`<p class="err">${esc(msg)}</p>`:''}<button type="button" class="big" data-a="join">加入</button></div>
-<button type="button" class="opt" data-a="golocal"><b>一支手機傳著玩</b><span>不用連線，輪流把手機交給下一個人出價</span></button>
-${tipsHtml(10)}`},
+<button type="button" class="opt" data-a="gohost"><b>開房間（我當主持人）</b><span>大家用自己的手機偷偷出價，開標時同時看到</span></button>`},
 
 setup(){
  const n=S.n;
  return `<p class="lead">每人 ${S.chips} 個籌碼，禮物一份一份競標，出最高的拿走、退出。最後剩一個人就免費拿最後一份。全部標完再一起拆。出價不論贏輸都會從籌碼扣掉。</p>
-${tipsHtml(S.chips)}
 <div class="card"><h2>人數（也是禮物數）</h2>${stepper('n',n,2,20)}
-<h2>每人籌碼</h2>${stepper('chips',S.chips,1,50)}
+<h2>每人籌碼</h2>${stepper('chips',S.chips,10,50)}
 <h2>玩家名字</h2><div class="names">${Array.from({length:n},(_,i)=>`<label><span>${i+1}</span><input type="text" data-k="names" data-i="${i}" value="${esc(S.names[i]||'')}" placeholder="玩家 ${i+1}" maxlength="10" autocomplete="off"></label>`).join('')}</div>
 <h2>禮物（每份都要：一句話描述包裝、拍照、送禮人）</h2>${giftRows(n,S.names)}</div>
 <div class="card"><h2>出價方式</h2>${radio('mode',[['sealed','暗標：手機輪流傳，每人偷偷輸入'],['open','公開喊價：主持人記下誰得標、出多少']])}
@@ -389,7 +387,7 @@ lobby(){
 ${S.play?`<div class="names"><label><span>我</span><input type="text" data-k="myName" value="${esc(S.myName||'')}" placeholder="你的名字" maxlength="10" autocomplete="off"></label></div>`:''}
 ${n?`<div class="res">${rows}</div>`:'<p class="mut">還沒有人，等大家輸入房號…</p>'}</div>
 ${S.play?giftCard(clean(S.myName)||'主持人'):''}
-<div class="card"><h2>每人籌碼</h2>${stepper('chips',S.chips,1,50)}
+<div class="card"><h2>每人籌碼</h2>${stepper('chips',S.chips,10,50)}
 <h2>出價一樣高怎麼辦</h2>${tieRadio()}
 <p class="mut">每次出價都會扣，沒標到也要扣自己出的價。</p>
 </div>
@@ -485,7 +483,7 @@ function pView(){
  if(netState==='fail')return `<div class="stage">${box(0,false,false)}<p class="lead">連不上房間</p><p class="mut">檢查網路後再試一次。</p></div><button type="button" class="big" data-a="retry">重新連線</button><button type="button" class="ghost" data-a="home">← 回選單</button>`;
  if(!D)return `<div class="stage">${box(0,false,false)}<p class="lead">${netState==='on'?`已進入房號 <b>${esc(PL.code)}</b>，等主持人…`:`連線到房號 ${esc(PL.code)}…`}</p><p class="mut">${netState==='on'?'一直沒反應的話，確認房號跟主持人手機上的一樣。':slow?'有點久，檢查一下網路。':''}</p></div><button type="button" class="ghost" data-a="home">← 回選單</button>`;
  const me=D.players.findIndex(p=>p.pid===PID);
- if(D.phase==='lobby'){const mine=PH[PID],ok=!!(mine&&mine.p&&mine.w)&&!GEDIT;return `<div class="stage">${box(1,false,false)}<p class="lead">你是 <b>${esc(PL.name)}</b>，${ok?'禮物交好了，等主持人開始':'先拍照、填一句話描述'}</p></div>${giftCard(PL.name)}<div class="card"><h2>房間裡 ${D.lob.length} 人</h2><div class="roster">${D.lob.map(x=>`<div class="pl${x.ok?' ok':''}"><b>${esc(x.name)}</b><span>${x.ok?'已交禮物':'還沒交'}</span></div>`).join('')}</div></div>${tipsHtml(D.chips)}`}
+ if(D.phase==='lobby'){const mine=PH[PID],ok=!!(mine&&mine.p&&mine.w)&&!GEDIT;return `<div class="stage">${box(1,false,false)}<p class="lead">你是 <b>${esc(PL.name)}</b>，${ok?'禮物交好了，等主持人開始':'先拍照、填一句話描述'}</p></div>${giftCard(PL.name)}<div class="card"><h2>房間裡 ${D.lob.length} 人</h2><div class="roster">${D.lob.map(x=>`<div class="pl${x.ok?' ok':''}"><b>${esc(x.name)}</b><span>${x.ok?'已交禮物':'還沒交'}</span></div>`).join('')}</div></div>`}
  if(me<0&&!['unwrap','done'].includes(D.phase))return shelf()+`<p class="lead c">這局開始時你還沒加入，先在旁邊看。</p>`+roster();
  if(D.phase==='nbid'){
   const pl=P(me);
@@ -550,6 +548,7 @@ const A={
  hstart(){
   const list=lobbyList();
   if(list.length<2||!list.every(x=>x.ready))return;
+  if(S.chips<10)S.chips=10;
   const order=list.map((x,i)=>i);
   for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
   const gl=order.map(i=>list[i]),gp={};
