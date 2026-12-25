@@ -94,6 +94,7 @@ details li{margin:6px 0}
 .pass{text-align:center;margin-top:18px}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .quick button{min-height:44px;border-radius:6px;background:transparent;border:1px solid var(--line);font-weight:500;font-size:14px}
+.quick button:only-child{grid-column:1/-1}
 .tip{margin:14px 0 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:14px;color:var(--mut)}
 .roster{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pl{padding:6px 10px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);font-size:14px;display:flex;gap:6px;align-items:center}
@@ -322,7 +323,7 @@ function hostTick(){
  }
  if(S.phase==='treveal'&&S.trap&&!S.trap.ap&&S.trap.nd){
   const hp=S.players[S.trap.h],sub=hp&&tchRaw[hp.pid];
-  if(sub&&sub.k===rkey()&&Array.isArray(sub.t)){hist.push(JSON.stringify(S));tapply(sub.t.map(Number));save()}
+  if(sub&&sub.k===rkey()&&(sub.s||Array.isArray(sub.t))){hist.push(JSON.stringify(S));tapply(sub.s?[]:sub.t.map(Number));save()}
  }
 }
 function pub(){
@@ -373,7 +374,7 @@ const radio=(k,opts)=>`<div class="radio">${opts.map(([v,t])=>`<label><input typ
 const shelf=()=>`<div class="shelf">${D.gifts.map((g,i)=>`<div class="sg${i===D.round?' cur':''}${g.winner>=0?' taken':''}">${box(i,false)}<span>${g.winner>=0?esc(P(g.winner).name):(i===D.round?'競標中':'')}</span></div>`).join('')}</div>`;
 const roster=()=>`<div class="roster">${D.players.map(p=>`<div class="pl${p.gift>=0?' done':''}"><b>${esc(p.name)}</b><span>${p.gift>=0?'已得標':p.chips+' 籌碼'}</span></div>`).join('')}</div>`;
 const giftHead=(extra='',hide=false)=>{const g=D.gifts[D.round]||{label:''},ph=hide?'':photoAt(D.round);return `<div class="stage">${ph?`<img class="wrap-photo" src="${esc(ph)}" alt="">`:box(D.round,false)}<h2>${hide?'禮物先保密':esc(g.label)}</h2><p class="mut">第 ${D.round+1} / ${D.gifts.length} 份${extra}</p></div>`};
-const bidPanel=(c,a)=>`${stepper('tmp',tmp,0,c,'huge')}<p class="mut c">你有 ${c} 個籌碼</p><div class="quick"><button type="button" data-a="set" data-v="0">不標（0）</button><button type="button" data-a="set" data-v="${c}">全押 ${c}</button></div><button type="button" class="big" data-a="${a}">確認出 ${tmp} 個</button>`;
+const bidPanel=(c,a)=>`${stepper('tmp',tmp,0,c,'huge')}<p class="mut c">你有 ${c} 個籌碼</p><div class="quick"><button type="button" data-a="set" data-v="${c}">全押 ${c}</button></div><button type="button" class="big" data-a="${a}">確認出 ${tmp} 個</button>`;
 const tipsHtml=c=>`<details><summary>怎麼標比較划算</summary><ul>
 <li>每個人最後都會拿到一份，剩下的籌碼沒用，籌碼只決定你挑到哪份。</li>
 <li>前幾份讓別人搶。一開始大家都有 ${c} 個，要喊到 ${c} 才搶得到，還容易平手。</li>
@@ -520,7 +521,7 @@ function syncGo(){
 
 // ===== 魔法卡（第二輪） =====
 const shuf=a=>{const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
-const TRAP_INFO={1:['自己喝一杯','持有人自己喝一杯'],2:['旁邊兩個人喝一杯','持有人左右兩邊的人各喝一杯'],3:['指定人喝一杯','持有人指定一人喝一杯'],4:['選擇兩人交換禮物','持有人選兩人，互換他們的禮物'],5:['自己的禮物可以選擇一個人交換','持有人的禮物可以和選定的一人互換']};
+const TRAP_INFO={1:['自己喝一杯','持有人自己喝一杯'],2:['左右兩個人喝一杯','持有人左右兩邊的人各喝一杯'],3:['指定人喝一杯','持有人指定一人喝一杯'],4:['選擇兩人交換禮物','持有人選兩人，互換他們的禮物'],5:['自己的禮物可以選擇一個人交換','持有人的禮物可以和選定的一人互換']};
 function tkey(){return S.gid+'-t'+S.trap.idx+'-'+(S.att||0)}
 function rkey(){return S.gid+'-r'+S.trap.ridx+'-'+(S.att||0)}
 function gOpen(i){const p=S.players[i];const g=p&&S.gifts[p.gift];return !!g&&!g.locked}
@@ -565,7 +566,7 @@ function tapply(t){
  else if(c===2){const L=(h-1+n)%n,R=(h+1)%n;res=L===R?P[L].name+' 喝一杯':P[L].name+' 和 '+P[R].name+' 各喝一杯'}
  else if(c===3){const x=t.find(v=>v!==h&&P[v]);res=x!=null?P[x].name+' 喝一杯':'沒有指定人，這張卡沒有效果'}
  else if(c===4){const a=t[0],b=t[1];if(a!=null&&b!=null&&a!==h&&b!==h&&swapOK(a,b)){doSwap(a,b);res=P[a].name+' 和 '+P[b].name+' 交換禮物'}else res='這兩位的禮物有人已經換過，這張卡沒有效果'}
- else if(c===5){const x=t[0];if(x!=null&&x!==h&&swapOK(h,x)){doSwap(h,x);res=P[h].name+' 和 '+P[x].name+' 交換禮物'}else res='禮物已經換過，這張卡沒有效果'}
+ else if(c===5){if(!t.length){res=P[h].name+' 選擇不交換'}else{const x=t[0];if(x!=null&&x!==h&&swapOK(h,x)){doSwap(h,x);res=P[h].name+' 和 '+P[x].name+' 交換禮物'}else res='禮物已經換過，這張卡沒有效果'}}
  T.res=res;T.ap=true;T.nd=false;
 }
 function chipRoster(list){return `<div class="roster">${list.map(p=>`<div class="pl"><b>${esc(p.name)}</b><span>${p.chips} 籌碼</span></div>`).join('')}</div>`}
@@ -617,7 +618,7 @@ function trevealView(isHost){
    if(!isHost&&tsent===kk)h+=`<p class="mut c">已送出，等主持人確認…</p>`;
    else{
     const label=(hostIsHolder||holderIsMe)?'確定':'替 '+nameOf(TV.h)+' 確定';
-    h+=`<h2>${TV.two?'選兩個人交換禮物':'選一個人'}</h2><div class="tied">${TV.tg.map(i=>`<button type="button" class="${tsel.includes(i)?'sel':''}" data-a="tpick" data-p="${i}">${esc(nameOf(i))}</button>`).join('')}</div><button type="button" class="big" data-a="${isHost?'tconfirm':'tsend'}" ${tsel.length===need?'':'disabled'}>${isHost?esc(label):'送出選擇'}</button>`;
+    h+=`<h2>${TV.two?'選兩個人交換禮物':(TV.c===5?'選一個人交換，或不交換':'選一個人')}</h2><div class="tied">${TV.tg.map(i=>`<button type="button" class="${tsel.includes(i)?'sel':''}" data-a="tpick" data-p="${i}">${esc(nameOf(i))}</button>`).join('')}</div><button type="button" class="big" data-a="${isHost?'tconfirm':'tsend'}" ${tsel.length===need?'':'disabled'}>${isHost?esc(label):'送出選擇'}</button>${TV.c===5?`<button type="button" class="ghost" data-a="${isHost?'tskip':'tskipsend'}">${isHost&&!hostIsHolder?'替 '+esc(nameOf(TV.h))+' 不交換':'不交換'}</button>`:''}`;
    }
   }else h+=`<p class="mut c">等 ${esc(nameOf(TV.h))} 選擇…</p>`;
  }
@@ -729,7 +730,9 @@ const A={
  tnext(){if(!S.trap||!S.trap.ap)return;tsel=[];act(()=>{const T=S.trap;T.hist.push([T.cur,T.h,T.res]);T.ridx++;if(T.ridx>=T.rorder.length){S.round=S.gifts.length;S.phase='unwrap';return}revealCur()});scrollTo(0,0)},
  tpick(d){const p=+d.p,two=!!(role==='host'?(S.trap&&S.trap.two):(D.tr&&D.tr.two));tsel=two?(tsel.includes(p)?tsel.filter(x=>x!==p):(tsel.length<2?tsel.concat([p]):tsel)):[p];render()},
  tconfirm(){const T=S.trap;if(!T||!T.nd||T.ap||tsel.length!==(T.two?2:1))return;const pick=tsel.slice();tsel=[];act(()=>{tapply(pick)})},
+ tskip(){const T=S.trap;if(!T||!T.nd||T.ap||T.cur!==5||T.two)return;tsel=[];act(()=>{tapply([])})},
  tsend(){if(!ref||!D||!D.tr||!D.tr.nd||tsel.length!==(D.tr.two?2:1))return;tsent=D.tr.rk||(D.gid+'-r'+D.tr.r);ref.child('tch/'+PID).set({k:tsent,t:tsel.slice()}).catch(()=>{});render()},
+ tskipsend(){if(!ref||!D||!D.tr||!D.tr.nd||D.tr.two||D.tr.c!==5)return;tsent=D.tr.rk||(D.gid+'-r'+D.tr.r);ref.child('tch/'+PID).set({k:tsent,s:1}).catch(()=>{});tsel=[];render()},
  peek(){act(()=>{S.phase='bid'});tmp=0;render()},
  bid(){const v=tmp;tmp=0;act(()=>{S.bids[S.bidders[S.bidIdx]]=v;S.bidIdx++;if(S.bidIdx<S.bidders.length)S.phase='pass';else resolve()});scrollTo(0,0)},
  hbid(){S.myBid={k:S.bidKey,v:tmp};tmp=0;editing=false;save();hostTick();publish();render()},
