@@ -1,0 +1,69 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$code": {
+        ".read": "$code.matches(/^[0-9]{4}$/)",
+        ".write": "$code.matches(/^[0-9]{4}$/)",
+        "$other": { ".validate": false },
+
+        "state": {
+          ".validate": "newData.isString() && newData.val().length < 200000"
+        },
+
+        "players": {
+          "$pid": {
+            ".validate": "$pid.matches(/^[a-z0-9]{6,16}$/) && newData.hasChildren(['name', 'on', 't'])",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+            "on": { ".validate": "newData.isBoolean()" },
+            "t": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "bids": {
+          "$pid": {
+            ".validate": "$pid.matches(/^[a-z0-9]{6,16}$/) && newData.hasChildren(['k', 'v'])",
+            "k": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "v": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "ops": {
+          "$pid": {
+            ".validate": "$pid.matches(/^[a-z0-9]{6,16}$/) && newData.hasChildren(['g', 't'])",
+            "g": { ".validate": "newData.isNumber()" },
+            "t": { ".validate": "newData.isNumber()" },
+            "gid": { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "$other": { ".validate": true }
+          }
+        },
+
+        "photos": {
+          "$pid": {
+            ".validate": "$pid.matches(/^[a-z0-9]{6,16}$/) && newData.hasChildren(['w', 'p', 't'])",
+            "w": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "p": { ".validate": "newData.isString() && newData.val().length <= 300000 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+            "t": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "tch": {
+          "$pid": {
+            ".validate": "$pid.matches(/^[a-z0-9]{6,16}$/)",
+            "k": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "$other": { ".validate": true }
+          }
+        },
+
+        "gp": {
+          ".validate": "!newData.exists() || newData.hasChildren()"
+        }
+      }
+    }
+  }
+}
